@@ -99,7 +99,7 @@
       "9router"
     ],
     "description": "9Router Manager Dashboard (Stats, Usage, Providers, Combos, Keys, Chat)",
-    "category": "AI",
+    "category": "Owner",
     "guards": [],
     "buttonPrefix": "",
     "hasHandleButton": false,
