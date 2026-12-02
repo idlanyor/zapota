@@ -1,6 +1,8 @@
-const BASE_URL = 'https://router.irengcloud.com';
-const ADMIN_PASS = 'sakurazaka46';
-const API_KEY = 'sk-1ee0ea9b1557e97f-30ikoa-4f356d01';
+import { env } from '../../config/env.js';
+
+// Credentials come from .env (NINEROUTER_*); read live so .reloadenv applies.
+const DEFAULT_BASE_URL = 'https://router.irengcloud.com';
+const baseUrl = () => (env.NINEROUTER_URL || DEFAULT_BASE_URL).replace(/\/+$/, '');
 
 let cachedToken = null;
 let tokenExpiresAt = 0;
@@ -11,10 +13,10 @@ async function getAdminToken() {
         return cachedToken;
     }
 
-    const res = await fetch(`${BASE_URL}/api/auth/login`, {
+    const res = await fetch(`${baseUrl()}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: ADMIN_PASS }),
+        body: JSON.stringify({ password: env.NINEROUTER_ADMIN_PASSWORD }),
     });
 
     if (!res.ok) {
@@ -48,7 +50,7 @@ async function getAdminToken() {
 
 async function fetchAdmin(endpoint) {
     const token = await getAdminToken();
-    const res = await fetch(`${BASE_URL}${endpoint}`, {
+    const res = await fetch(`${baseUrl()}${endpoint}`, {
         headers: {
             Cookie: `auth_token=${token}`,
             Authorization: `Bearer ${token}`,
@@ -58,7 +60,7 @@ async function fetchAdmin(endpoint) {
     if (res.status === 401) {
         cachedToken = null;
         const retryToken = await getAdminToken();
-        const retryRes = await fetch(`${BASE_URL}${endpoint}`, {
+        const retryRes = await fetch(`${baseUrl()}${endpoint}`, {
             headers: {
                 Cookie: `auth_token=${retryToken}`,
                 Authorization: `Bearer ${retryToken}`,
@@ -74,10 +76,18 @@ export default {
     name: 'ninerouter',
     aliases: ['router', '9router'],
     description: '9Router Manager Dashboard (Stats, Usage, Providers, Combos, Keys, Chat)',
-    category: 'AI',
+    category: 'Owner',
     execute: async (sock, m, args) => {
         const sub = (args[0] || '').toLowerCase();
         const query = args.slice(1).join(' ').trim();
+
+        const adminSubs = ['usage', 'stats', 'providers', 'prov', 'combos', 'combo', 'keys', 'key'];
+        if (adminSubs.includes(sub) && !env.NINEROUTER_ADMIN_PASSWORD) {
+            return m.reply('NINEROUTER_ADMIN_PASSWORD belum diatur di .env.');
+        }
+        if ((sub === 'ask' || sub === 'chat') && !env.NINEROUTER_API_KEY) {
+            return m.reply('NINEROUTER_API_KEY belum diatur di .env.');
+        }
 
         try {
             if (sub === 'usage' || sub === 'stats') {
@@ -85,7 +95,7 @@ export default {
                 const summary = stats.summary || stats;
 
                 let out = `*9ROUTER USAGE & STATS*\n`;
-                out += `*Host:* ${BASE_URL}\n\n`;
+                out += `*Host:* ${baseUrl()}\n\n`;
                 out += `*Total Requests:* ${Number(summary.totalRequests || 0).toLocaleString()}\n`;
                 out += `*Prompt Tokens:* ${Number(summary.totalPromptTokens || 0).toLocaleString()}\n`;
                 out += `*Completion Tokens:* ${Number(summary.totalCompletionTokens || 0).toLocaleString()}\n`;
@@ -169,11 +179,11 @@ export default {
             if (sub === 'ask' || sub === 'chat') {
                 if (!query) return m.reply('*Format:* `.router ask <pertanyaan>`');
 
-                const res = await fetch(`${BASE_URL}/v1/chat/completions`, {
+                const res = await fetch(`${baseUrl()}/v1/chat/completions`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        Authorization: `Bearer ${API_KEY}`,
+                        Authorization: `Bearer ${env.NINEROUTER_API_KEY}`,
                     },
                     body: JSON.stringify({
                         model: 'Kanata',
@@ -192,16 +202,16 @@ export default {
                 return m.reply(replyText.trim());
             }
 
-            const health = await fetch(`${BASE_URL}/api/health`)
+            const health = await fetch(`${baseUrl()}/api/health`)
                 .then((r) => r.json())
                 .catch(() => ({ status: 'unreachable' }));
 
-            const version = await fetch(`${BASE_URL}/api/version`)
+            const version = await fetch(`${baseUrl()}/api/version`)
                 .then((r) => r.json())
                 .catch(() => ({ version: 'unknown' }));
 
             let help = `*9ROUTER MANAGER DASHBOARD*\n\n`;
-            help += `*Host:* ${BASE_URL}\n`;
+            help += `*Host:* ${baseUrl()}\n`;
             help += `*Engine Version:* \`${version.version || '0.5.69'}\`\n`;
             help += `*Status:* \`${health.status || 'online'}\`\n\n`;
             help += `*Commands:*\n`;
