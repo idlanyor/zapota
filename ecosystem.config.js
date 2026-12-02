@@ -46,4 +46,23 @@ export const apps = [
         combine_logs: true,
         merge_logs: true,
     },
+    {
+        // PHP dashboard (kanata.irengcloud.com). TLS/nginx lives on the edge proxy.
+        name: 'kanata-web',
+        cwd: './php_client',
+        script: './serve.sh',
+        interpreter: 'bash',
+        instances: 1,
+        exec_mode: 'fork',
+        autorestart: true,
+        watch: false,
+        restart_delay: 5000,
+        kill_timeout: 5000,
+        time: true,
+        log_date_format: 'YYYY-MM-DD HH:mm:ss',
+        error_file: '../logs/web-err.log',
+        out_file: '../logs/web-out.log',
+        combine_logs: true,
+        merge_logs: true,
+    },
 ];

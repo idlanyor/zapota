@@ -23,18 +23,11 @@ function get_initials($name) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kanata Bot | Dashboard</title>
+  <title>Kanata | Dashboard</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Theme style -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css">
-  <link rel="stylesheet" href="assets/css/kanata.css?v=1.0.3">
+<?php include __DIR__ . '/theme-head.php'; ?>
 </head>
-<body class="hold-transition sidebar-mini page-<?php echo htmlspecialchars(pathinfo($currentPage, PATHINFO_FILENAME)); ?>">
+<body class="hold-transition sidebar-mini layout-fixed page-<?php echo htmlspecialchars(pathinfo($currentPage, PATHINFO_FILENAME)); ?>">
 <!-- Site wrapper -->
 <div class="wrapper">
   <!-- Navbar -->
@@ -45,12 +38,18 @@ function get_initials($name) {
         <a class="nav-link menu-trigger" data-widget="pushmenu" href="#" role="button" aria-label="Buka navigasi"><i class="fas fa-bars"></i></a>
       </li>
       <li class="nav-item d-none d-sm-flex align-items-center">
-        <span class="page-context"><span class="pulse-dot"></span><?php echo htmlspecialchars(strtoupper(pathinfo($currentPage, PATHINFO_FILENAME)), ENT_QUOTES, 'UTF-8'); ?></span>
+        <span class="page-context"><span class="pulse-dot"></span><?php
+          $pageLabels = ['index.php' => 'Dashboard', 'kakeibo.php' => 'Kakeibo', 'grafik.php' => 'Grafik', 'jadibot.php' => 'Jadi Bot', 'pesan.php' => 'Kirim Pesan', 'cloudflare.php' => 'Cloudflare', 'users.php' => 'Pengguna', 'settings.php' => 'Pengaturan'];
+          echo htmlspecialchars($pageLabels[$currentPage] ?? pathinfo($currentPage, PATHINFO_FILENAME), ENT_QUOTES, 'UTF-8');
+        ?></span>
       </li>
     </ul>
 
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
+      <li class="nav-item">
+        <?php include __DIR__ . '/theme-toggle.php'; ?>
+      </li>
       <li class="nav-item">
         <form method="POST" action="logout.php" class="logout-form">
           <?php echo csrf_field(); ?>
@@ -67,8 +66,8 @@ function get_initials($name) {
   <aside class="main-sidebar kanata-sidebar">
     <!-- Brand Logo -->
     <a href="index.php" class="brand-link">
-      <span class="brand-mark"><i class="fas fa-wave-square"></i></span>
-      <span class="brand-copy"><strong>KANATA</strong><small>FINANCE OS</small></span>
+      <span class="brand-mark" aria-hidden="true">K</span>
+      <span class="brand-copy"><strong>Kanata</strong><small>by IrengCloud</small></span>
     </a>
 
     <!-- Sidebar -->
@@ -81,7 +80,7 @@ function get_initials($name) {
           </div>
         </div>
         <div class="info">
-          <span class="user-kicker">SIGNED IN</span>
+          <span class="user-kicker">Masuk sebagai</span>
           <a href="#" class="d-block"><?php echo htmlspecialchars($_SESSION['username']); ?></a>
         </div>
       </div>
@@ -120,7 +119,7 @@ function get_initials($name) {
             </a>
           </li>
           <?php if (isset($_SESSION['is_owner']) && $_SESSION['is_owner']): ?>
-          <li class="nav-header">OWNER CONTROL</li>
+          <li class="nav-header">OWNER</li>
           <li class="nav-item">
             <a href="cloudflare.php" class="nav-link <?php echo is_active('cloudflare.php', $currentPage); ?>">
               <i class="nav-icon fas fa-cloud"></i>

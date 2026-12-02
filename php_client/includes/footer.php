@@ -1,8 +1,8 @@
   <footer class="main-footer">
     <div class="float-right d-none d-sm-block">
-      <span class="system-status"><i></i> SYSTEM ONLINE</span>
+      <span class="system-status"><i></i> Sistem aktif</span>
     </div>
-    <strong>Kanata Finance OS</strong> <span class="footer-separator">/</span> 2026
+    <strong>Kanata</strong> <span class="footer-separator">·</span> IrengCloud <span class="footer-separator">·</span> <?php echo date('Y'); ?>
   </footer>
 
   <!-- Control Sidebar -->
