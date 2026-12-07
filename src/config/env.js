@@ -118,6 +118,21 @@ export const ENV_SPEC = Object.freeze({
         desc: 'OpenAI-compatible router base URL for .ds2, e.g. https://router.example.com/v1',
         format: 'url',
     },
+    NINEROUTER_URL: {
+        group: 'ninerouter',
+        desc: '9Router base URL for .router (default: https://router.irengcloud.com)',
+        format: 'url',
+    },
+    NINEROUTER_ADMIN_PASSWORD: {
+        group: 'ninerouter',
+        desc: '9Router dashboard admin password for .router usage/providers/combos/keys',
+        secret: true,
+    },
+    NINEROUTER_API_KEY: {
+        group: 'ninerouter',
+        desc: '9Router API key for .router ask',
+        secret: true,
+    },
     DS2_MODEL: {
         group: 'ds2',
         desc: 'Model for .ds2 (default: hv/deepseek-ai/deepseek-v4.1-flash-1017)',
@@ -185,6 +200,7 @@ export const FEATURE_REQUIREMENTS = Object.freeze({
     ownerAgent: ['OWNER_AGENT_API_KEY', 'OWNER_AGENT_BASE_URL'],
     deepseek: ['DS_API_KEY', 'DS_BASE_URL'],
     ds2: ['DS2_API_KEY', 'DS2_BASE_URL'],
+    ninerouter: ['NINEROUTER_ADMIN_PASSWORD', 'NINEROUTER_API_KEY'],
     glm: ['GLM_API_KEY', 'GLM_BASE_URL'],
     pterodactyl: ['PTERO_URL', 'PTERO_API_KEY'],
     cloudflare: ['CLOUDFLARE_API_TOKEN'],
