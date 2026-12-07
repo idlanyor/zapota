@@ -10,11 +10,20 @@ import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { settings } from '../config/settings.js';
+import { searchYouTube } from './youtubeSearch.js';
 
 const YOUTUBE_URL =
     /^https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?\S*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[\w-]{6,}\S*$/i;
 
 export const isYouTubeUrl = (url) => YOUTUBE_URL.test(String(url ?? '').trim());
+
+/** Use a YouTube URL directly or take the first result for a title. */
+export const resolveYouTubeVideo = async (query) => {
+    if (isYouTubeUrl(query)) return { url: query };
+    const [video] = await searchYouTube(query, 1);
+    if (!video) throw new Error('Lagu tidak ditemukan.');
+    return video;
+};
 
 /** Heights users may ask for; anything else snaps to the nearest one below. */
 export const VIDEO_HEIGHTS = Object.freeze([144, 240, 360, 480, 720, 1080]);

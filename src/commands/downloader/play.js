@@ -1,16 +1,7 @@
-import { downloadYouTubeAudio, isYouTubeUrl } from '../../lib/ytdlp.js';
-import { searchYouTube } from '../../lib/youtubeSearch.js';
+import { downloadYouTubeAudio, resolveYouTubeVideo } from '../../lib/ytdlp.js';
 import logger from '../../utils/logger.js';
 
 const safeFileName = (value) => value.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
-
-/** A YouTube link is used as is; anything else is searched (first result). */
-const resolveVideo = async (query) => {
-    if (isYouTubeUrl(query)) return { url: query };
-    const [video] = await searchYouTube(query, 1);
-    if (!video) throw new Error('Lagu tidak ditemukan.');
-    return video;
-};
 
 export default {
     name: 'play',
@@ -23,7 +14,7 @@ export default {
         await m.react('⏳').catch(() => {});
 
         try {
-            const video = await resolveVideo(text.trim());
+            const video = await resolveYouTubeVideo(text.trim());
             const audio = await downloadYouTubeAudio(video.url);
             const title = audio.title || video.title;
 

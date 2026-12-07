@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises';
+import { buffer as readStream } from 'node:stream/consumers';
 import sharp from 'sharp';
 
-const loadImage = async (image) => {
-    if (Buffer.isBuffer(image) || image instanceof Uint8Array) return Buffer.from(image);
-    const source = image?.url ?? image;
-    if (typeof source !== 'string') throw new TypeError('image must be a Buffer, path or { url }');
+const loadMedia = async (media) => {
+    if (Buffer.isBuffer(media) || media instanceof Uint8Array) return Buffer.from(media);
+    const source = media?.stream ?? media?.url ?? media;
+    if (source?.[Symbol.asyncIterator]) return readStream(source);
+    if (typeof source !== 'string')
+        throw new TypeError('Media must be bytes, a stream, a path or { url }');
     if (!/^https?:\/\//i.test(source)) return readFile(source);
     const response = await fetch(source);
-    if (!response.ok) throw new Error(`Image download failed: HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`Media download failed: HTTP ${response.status}`);
     return Buffer.from(await response.arrayBuffer());
 };
 
@@ -32,7 +35,7 @@ export const prepareImageMedia = async (sock, image, { mediaType = 'image' } = {
         );
     }
 
-    const input = await loadImage(image);
+    const input = await loadMedia(image);
     const jpeg = await sharp(input).rotate().jpeg({ quality: 90 }).toBuffer();
     const [meta, jpegThumbnail, uploaded] = await Promise.all([
         sharp(jpeg).metadata(),
@@ -55,4 +58,49 @@ export const prepareImageMedia = async (sock, image, { mediaType = 'image' } = {
             jpegThumbnail,
         },
     };
+};
+
+let mediaProcessorPromise;
+
+export const prepareZapoGroupStatusMedia = async (sock, type, content) => {
+    const { [type]: source, ...fields } = content;
+    if (type === 'image') {
+        const { imageMessage } = await prepareImageMedia(sock, source);
+        return { imageMessage: { ...fields, ...imageMessage } };
+    }
+
+    mediaProcessorPromise ??= import('@zapo-js/media-utils').then(({ createMediaProcessor }) =>
+        createMediaProcessor()
+    );
+    const processor = await mediaProcessorPromise;
+    const input = await loadMedia(source);
+    const isVideo = type === 'video';
+    const mimetype =
+        content.mimetype ||
+        (await processor.detectMimetype(input)) ||
+        (isVideo ? 'video/mp4' : 'audio/ogg; codecs=opus');
+    const uploadType = isVideo && content.gifPlayback ? 'gif' : content.ptt ? 'ptt' : type;
+    const [upload, probe, thumbnail, waveform] = await Promise.all([
+        sock.__zapo.message.upload(input, { type: uploadType, mimetype }),
+        content.seconds !== undefined && (!isVideo || (content.width && content.height))
+            ? null
+            : processor.probeMedia(input),
+        isVideo && !content.jpegThumbnail ? processor.generateVideoThumbnail(input, 160) : null,
+        !isVideo && content.ptt && !content.waveform ? processor.computeWaveform(input) : null,
+    ]);
+    const duration = probe?.durationSeconds ?? waveform?.durationSeconds;
+    const message = {
+        ...fields,
+        ...upload,
+        mimetype,
+        seconds: content.seconds ?? (duration === undefined ? undefined : Math.floor(duration)),
+        ...(isVideo
+            ? {
+                  width: content.width ?? probe?.width ?? thumbnail?.width,
+                  height: content.height ?? probe?.height ?? thumbnail?.height,
+                  jpegThumbnail: content.jpegThumbnail ?? thumbnail?.jpegThumbnail,
+              }
+            : { waveform: content.waveform ?? waveform?.waveform }),
+    };
+    return { [`${type}Message`]: message };
 };

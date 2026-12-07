@@ -503,6 +503,21 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/downloader/playcall.js",
+    "index": 0,
+    "name": "playcall",
+    "aliases": [],
+    "description": "Putar audio di panggilan WhatsApp",
+    "category": "Downloader",
+    "guards": [
+      "owner",
+      "private"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/downloader/playv.js",
     "index": 0,
     "name": "playv",

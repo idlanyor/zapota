@@ -53,5 +53,6 @@ export const createTransport = async ({ sessionId = 'default', pairingNumber } =
         storePath: dbPath,
         sessionId,
         pairingNumber: sessionId === 'default' ? settings.pairingNumber : pairingNumber,
+        ...(sessionId === 'default' && settings.zapoPlayCall ? { playCall: true } : {}),
     });
 };

@@ -36,6 +36,11 @@ export const ENV_SPEC = Object.freeze({
         oneOf: ['zapo', 'baileys'],
     },
     ZAPO_DB_PATH: { group: 'core', desc: 'zapo credential store (default: data/zapo-auth.sqlite)' },
+    ZAPO_PLAYCALL: {
+        group: 'core',
+        desc: 'Enable experimental audio playback over calls',
+        oneOf: ['0', '1'],
+    },
     BOT_PHONE_NUMBER: {
         group: 'core',
         desc: "Bot's own number; zapo logs in by pairing code instead of QR",

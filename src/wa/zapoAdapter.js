@@ -7,6 +7,7 @@ import { createNoopLogger, createStore, unwrapMessage, WaClient } from 'zapo-js'
 import { attachGroupMetadataPatch } from '../lib/groupMetadataPatch.js';
 import { attachGroupStatusCompat } from '../lib/groupStatusCompat.js';
 import { attachListMessageCompat } from '../lib/listMessageCompat.js';
+import { createCallPlayback } from './callPlayback.js';
 
 const PROVIDERS = {
     auth: 'sqlite',
@@ -584,11 +585,19 @@ export const createZapoAdapter = async ({
     reconnectBaseMs = 1_000,
     reconnectMaxMs = 30_000,
     pairingNumber,
+    playCall = false,
 } = {}) => {
     if (!sessionId || typeof sessionId !== 'string')
         throw new TypeError('sessionId must be a stable non-empty string');
     if (storePath !== ':memory:')
         await mkdir(path.dirname(path.resolve(storePath)), { recursive: true });
+
+    const plugins = [];
+    if (playCall) {
+        const { voipPlugin } = await import('@zapo-js/voip');
+        // RED disables voice DTX, which can suppress sustained tones in file playback.
+        plugins.push(voipPlugin({ mlowRed: true }));
+    }
 
     const sqlite = createSqliteStore({
         path: storePath,
@@ -609,6 +618,7 @@ export const createZapoAdapter = async ({
             history: { enabled: false },
             addons: { autoDecrypt: true, persistAllSecrets: true },
             media: { processor: createMediaProcessor() },
+            plugins,
         },
         createNoopLogger()
     );
@@ -620,6 +630,8 @@ export const createZapoAdapter = async ({
         reconnectBaseMs,
         reconnectMaxMs,
     });
+
+    if (playCall) client.callPlayback = createCallPlayback(zapo);
 
     if (pairingNumber) {
         zapo.on('auth_pairing_error', (pairingError) =>
