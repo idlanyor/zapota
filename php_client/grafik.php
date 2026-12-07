@@ -134,7 +134,7 @@ include __DIR__ . '/includes/header.php';
   </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <?php include __DIR__ . '/includes/footer.php'; ?>
 
 <script>
@@ -149,43 +149,63 @@ include __DIR__ . '/includes/header.php';
 
     const ratioData = [<?php echo $incomeVsExpense['income']; ?>, <?php echo $incomeVsExpense['expense']; ?>];
 
-    // Daily Chart
-    new Chart(document.getElementById('dailyChart'), {
-        type: 'bar',
-        data: {
-            labels: dailyLabels,
-            datasets: [
-                { label: 'Pemasukan', data: dailyIncome, backgroundColor: '#28a745' },
-                { label: 'Pengeluaran', data: dailyExpense, backgroundColor: '#dc3545' }
-            ]
-        },
-        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
-    });
+    // Colours come from the IrengCloud tokens in kanata.css, so charts follow the theme.
+    const CATEGORY_PALETTE = {
+        light: ['#0f3f28', '#b24615', '#a98859', '#4d7159', '#9a5807', '#5d665f', '#e2591b', '#1b7244'],
+        dark:  ['#7fd1a1', '#ef6a2c', '#f2bf6b', '#d3dbd4', '#a98859', '#4d7159', '#f19a8f', '#98a69c']
+    };
+    let charts = [];
 
-    // Ratio Chart
-    new Chart(document.getElementById('ratioChart'), {
-        type: 'doughnut',
-        data: {
-            labels: ['Pemasukan', 'Pengeluaran'],
-            datasets: [{
-                data: ratioData,
-                backgroundColor: ['#28a745', '#dc3545']
-            }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-    });
+    function token(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue('--' + name).trim();
+    }
 
-    // Category Chart
-    new Chart(document.getElementById('categoryChart'), {
-        type: 'pie',
-        data: {
-            labels: catLabels,
-            datasets: [{
-                data: catValues,
-                backgroundColor: ['#007bff', '#6610f2', '#6f42c1', '#e83e8c', '#fd7e14', '#ffc107', '#20c997', '#17a2b8']
-            }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-    });
+    function renderCharts() {
+        charts.forEach((c) => c.destroy());
+        const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        const income = token('success'), expense = token('danger');
+        const surface = token('surface');
+
+        Chart.defaults.font.family = token('font-sans') || 'DM Sans, sans-serif';
+        Chart.defaults.color = token('muted');
+        Chart.defaults.borderColor = token('line');
+        Chart.defaults.plugins.legend.labels.usePointStyle = true;
+        Chart.defaults.plugins.tooltip.backgroundColor = token('forest');
+        Chart.defaults.plugins.tooltip.titleColor = token('on-forest');
+        Chart.defaults.plugins.tooltip.bodyColor = token('on-forest');
+
+        charts = [
+            new Chart(document.getElementById('dailyChart'), {
+                type: 'bar',
+                data: {
+                    labels: dailyLabels,
+                    datasets: [
+                        { label: 'Pemasukan', data: dailyIncome, backgroundColor: income, borderRadius: 4 },
+                        { label: 'Pengeluaran', data: dailyExpense, backgroundColor: expense, borderRadius: 4 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+            }),
+            new Chart(document.getElementById('ratioChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Pemasukan', 'Pengeluaran'],
+                    datasets: [{ data: ratioData, backgroundColor: [income, expense], borderColor: surface, borderWidth: 2 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, cutout: '62%' }
+            }),
+            new Chart(document.getElementById('categoryChart'), {
+                type: 'pie',
+                data: {
+                    labels: catLabels,
+                    datasets: [{ data: catValues, backgroundColor: CATEGORY_PALETTE[theme], borderColor: surface, borderWidth: 2 }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            })
+        ];
+    }
+
+    renderCharts();
+    document.addEventListener('kanata:theme', renderCharts);
     <?php endif; ?>
 </script>
