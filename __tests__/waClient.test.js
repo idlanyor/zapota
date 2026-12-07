@@ -11,7 +11,7 @@ await jest.unstable_mockModule('../src/wa/zapoAdapter.js', () => ({ createZapoAd
 
 const { createTransport } = await import('../src/wa/client.js');
 
-const ENV_KEYS = ['WA_TRANSPORT', 'ZAPO_DB_PATH', 'BOT_PHONE_NUMBER'];
+const ENV_KEYS = ['WA_TRANSPORT', 'ZAPO_DB_PATH', 'BOT_PHONE_NUMBER', 'ZAPO_PLAYCALL'];
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 
 describe('WhatsApp transport factory', () => {
@@ -71,5 +71,14 @@ describe('WhatsApp transport factory', () => {
             sessionId: 'default',
             pairingNumber: '628000000001',
         });
+    });
+
+    test('enables call playback only on the main Zapo session', async () => {
+        process.env.WA_TRANSPORT = 'zapo';
+        process.env.ZAPO_PLAYCALL = '1';
+        const main = await createTransport();
+        const subBot = await createTransport({ sessionId: '628123' });
+        expect(main.options.playCall).toBe(true);
+        expect(subBot.options.playCall).toBeUndefined();
     });
 });

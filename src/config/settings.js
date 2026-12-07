@@ -21,6 +21,9 @@ export const settings = {
     get zapoDbPath() {
         return env.ZAPO_DB_PATH || 'data/zapo-auth.sqlite';
     },
+    get zapoPlayCall() {
+        return env.ZAPO_PLAYCALL === '1';
+    },
     /** Bot's own number; when set, an unpaired zapo session logs in by pairing code instead of QR. */
     get pairingNumber() {
         return (env.BOT_PHONE_NUMBER || '').replace(/\D/g, '');

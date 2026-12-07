@@ -90,6 +90,14 @@ Plugin aktif dikelompokkan dalam:
 Daftar command aktual berasal dari metadata plugin dan dapat dilihat melalui command
 menu bot. File `.jss` sengaja tidak dimuat oleh plugin loader.
 
+### Putar audio lewat panggilan WhatsApp
+
+Untuk menguji `.playcall` di nomor bot tes, jalankan sesi utama dengan `WA_TRANSPORT=zapo`,
+`ZAPO_PLAYCALL=1`, dan FFmpeg di `PATH`. Perubahan konfigurasi ini perlu restart.
+Dari akun owner, kirim `.playcall test` di chat pribadi, tunggu pesan siap, lalu telepon bot
+dalam dua menit. Bot memutar nada tiga detik dan menutup panggilan saat selesai.
+`.playcall <judul atau link YouTube>` memakai alur yang sama untuk lagu berdurasi maksimal enam menit.
+
 ## Struktur penting
 
 ```text
@@ -146,6 +154,7 @@ Variabel utama:
 | --- | --- | --- |
 | `WA_TRANSPORT` | `zapo` di `.env.example` | `zapo` atau `baileys` |
 | `ZAPO_DB_PATH` | `./data/zapo-auth.sqlite` | database auth zapo-js |
+| `ZAPO_PLAYCALL` | `0` | `1` mengaktifkan eksperimen putar audio dalam panggilan di sesi utama Zapo |
 | `SQLITE_PATH` | `./data/bot.db` | database runtime bot |
 | `BOT_PREFIX` | `.` | prefix command |
 | `OWNER_NUMBER`, `OWNER_LID` | lihat `.env.example` | identity owner |

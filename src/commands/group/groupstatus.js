@@ -24,6 +24,14 @@ export default {
         const quoted = m.quoted || m;
         const mime = (quoted.msg || quoted).mimetype || '';
         const cap = textInput || quoted.text || '';
+        // A failed reaction must not block the status or mask its publish error.
+        const react = async (emoji) => {
+            try {
+                await m.react(emoji);
+            } catch (error) {
+                console.warn('GroupStatus reaction failed:', error.message);
+            }
+        };
 
         try {
             let content = null;
@@ -36,7 +44,7 @@ export default {
                 content = { video: buffer, caption: cap };
             } else if (/audio/.test(mime)) {
                 const buffer = await quoted.download();
-                await m.react('⏳');
+                await react('⏳');
                 const audioVn = await toVN(buffer);
                 content = {
                     audio: audioVn,
@@ -72,17 +80,17 @@ export default {
 
             if (!content) return m.reply('⚠️ Reply media atau kirim teks!');
 
-            await m.react('⏳');
+            await react('⏳');
 
             await sock.sendMessage(id, {
                 groupStatusMessage: content,
             });
 
             await m.reply('✅ Dah UpStatus Nya Tengok Di Grup');
-            await m.react('✅');
+            await react('✅');
         } catch (err) {
             console.error('GroupStatus Error:', err);
-            await m.react('❌');
+            await react('❌');
             await m.reply(`❌ Gagal: ${err.message}`);
         }
     },

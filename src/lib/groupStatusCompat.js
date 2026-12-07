@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { prepareZapoGroupStatusMedia } from '../wa/prepareMedia.js';
 
 let baileysStatusPromise;
 const getBaileysStatusFns = async () => {
@@ -62,12 +63,39 @@ const buildMessageContent = async (sock, content = {}) => {
         );
     }
 
+    // Baileys prepares its own ciphertext before calling upload. Zapo's uploader
+    // expects plaintext and returns the key that matches the encrypted CDN file.
+    const statusMedia = ['image', 'video', 'audio'].find((key) => normalized[key]);
+    if (sock.__zapo && statusMedia)
+        return prepareZapoGroupStatusMedia(sock, statusMedia, normalized);
+
     const { generateWAMessageContent } = await getBaileysStatusFns();
     return await generateWAMessageContent(normalized, generationOptions);
 };
 
 const relayGroupStatus = async (sock, groupJid, content, options = {}) => {
+    if (!/^\d[\d-]*@g\.us$/.test(groupJid || '')) {
+        throw new TypeError('Status grup hanya dapat dikirim ke JID grup WhatsApp.');
+    }
     const builtContent = await buildMessageContent(sock, content);
+    const statusContent = { ...builtContent };
+    // A conversation string has no ContextInfo slot. Status text needs the
+    // extended-text shape so the group-status flag survives protobuf encoding.
+    if (typeof statusContent.conversation === 'string') {
+        statusContent.extendedTextMessage = {
+            text: statusContent.conversation,
+            ...statusContent.extendedTextMessage,
+        };
+        delete statusContent.conversation;
+    }
+    const statusType = ['extendedTextMessage', 'imageMessage', 'videoMessage', 'audioMessage'].find(
+        (key) => statusContent[key]
+    );
+    if (!statusType) throw new TypeError('Status grup mendukung teks, gambar, video, atau audio.');
+    statusContent[statusType] = {
+        ...statusContent[statusType],
+        contextInfo: { ...statusContent[statusType].contextInfo, isGroupStatus: true },
+    };
     const messageSecret = crypto.randomBytes(32);
 
     const { generateWAMessageFromContent } = await getBaileysStatusFns();
@@ -77,9 +105,9 @@ const relayGroupStatus = async (sock, groupJid, content, options = {}) => {
             messageContextInfo: { messageSecret },
             groupStatusMessageV2: {
                 message: {
-                    ...builtContent,
+                    ...statusContent,
                     messageContextInfo: {
-                        ...(builtContent.messageContextInfo || {}),
+                        ...(statusContent.messageContextInfo || {}),
                         messageSecret,
                     },
                 },
@@ -93,6 +121,25 @@ const relayGroupStatus = async (sock, groupJid, content, options = {}) => {
 
     const relayOptions = { ...options };
     delete relayOptions.messageId;
+    // The installed Baileys/Zapo versions do not infer this routing marker
+    // from groupStatusMessageV2. Preserve caller nodes but send only one meta.
+    // Reference: https://github.com/WhiskeySockets/Baileys/issues/2903
+    const nodes = options.additionalNodes ?? options.customNodes ?? [];
+    const metas = nodes.filter((node) => node.tag === 'meta');
+    const metaContent = metas.flatMap((node) => (Array.isArray(node.content) ? node.content : []));
+    relayOptions.additionalNodes = [
+        ...nodes.filter((node) => node.tag !== 'meta'),
+        {
+            tag: 'meta',
+            attrs: {
+                ...Object.assign({}, ...metas.map((node) => node.attrs)),
+                is_group_status: 'true',
+                origin: 'group_status',
+            },
+            ...(metaContent.length ? { content: metaContent } : {}),
+        },
+    ];
+    delete relayOptions.customNodes;
 
     return await sock.relayMessage(groupJid, msg.message, {
         messageId: msg.key.id,
