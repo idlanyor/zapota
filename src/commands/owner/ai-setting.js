@@ -1,5 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import dotenv from 'dotenv';
+import { env } from '../../config/env.js';
 import { getBotSettings, saveBotSettings } from '../../services/settingsService.js';
 import { resetRequiredGroupCache } from '../../middlewares/auth.js';
 
@@ -48,13 +50,12 @@ Gunakan:
 
         if (subcommand === 'model') {
             const model = args[1];
-            const current = process.env.AI_AGENT_MODEL || 'Kanata';
+            const current = env.AI_AGENT_MODEL || 'Kanata';
             if (!model) {
                 return m.reply(
                     `Model AI aktif: ${current}\nGunakan: .aisetting model <nama>`
                 );
             }
-            process.env.AI_AGENT_MODEL = model;
             // ponytail: replace 1 baris .env; pindah ke dotenv-flow kalau .env mulai multi-file
             const envPath = path.join(process.cwd(), '.env');
             const src = await readFile(envPath, 'utf8').catch(() => '');
@@ -63,6 +64,7 @@ Gunakan:
                 ? src.replace(re, `AI_AGENT_MODEL=${model}`)
                 : `${src}${src.endsWith('\n') || !src ? '' : '\n'}AI_AGENT_MODEL=${model}\n`;
             await writeFile(envPath, next);
+            dotenv.config({ override: true, quiet: true });
             return m.reply(`Model AI diganti: ${current} -> ${model}\nAktif tanpa restart, tersimpan di .env.`);
         }
 
@@ -71,7 +73,7 @@ Gunakan:
 
 Status: ${botSettings.autoAiPrivate ? ' Aktif' : ' Mati'}
 AI Umum: ${botSettings.aiPublic === true ? ' Aktif' : ' Mati (owner saja)'}
-Model: ${process.env.AI_AGENT_MODEL || 'Kanata'}
+Model: ${env.AI_AGENT_MODEL || 'Kanata'}
 Smart Mode: ${botSettings.smartMode ? '🧠 ON (Auto-Away)' : '🤖 OFF (Always On)'}
 Must Join Group: ${botSettings.mustJoinGroup ? ' Aktif' : ' Mati'}
 Invite Link: ${botSettings.groupInviteLink}
