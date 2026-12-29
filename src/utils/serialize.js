@@ -1,3 +1,4 @@
+import { sendRich } from '../wa/richBuilder.js';
 import { getContentType, jidNormalizedUser, downloadContentFromMessage } from '../wa/helpers.js';
 
 /**
@@ -197,6 +198,8 @@ export const serialize = (m, sock) => {
     /**
      * Smart Reply with Global Fake Quote Verified
      */
+    m.replyRich = (options) => sendRich(sock, m, options);
+
     m.reply = async (text, options = {}) => {
         const chat = options.chat || m.chat;
         const messageOptions = { ...options };

@@ -1,8 +1,6 @@
 import QRCode from 'qrcode';
-import { env } from '../../config/env.js';
 import { settings } from '../../config/settings.js';
-
-const SAKURA_URL = env.SAKURA_API_URL || 'https://sakura.irengcloud.com';
+import { createWgRequest } from '../../services/sakura.js';
 
 export default {
     name: 'createwg',
@@ -26,19 +24,15 @@ export default {
             return m.reply('❌ Gagal mendeteksi nomor WhatsApp Anda.');
         }
 
+        let reqId;
         try {
-            const res = await fetch(`${SAKURA_URL}/api/wg/request`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: pushName, whatsapp: rawNumber, userJid: senderJid })
-            });
+            ({ id: reqId } = await createWgRequest(pushName, rawNumber, senderJid));
+        } catch (err) {
+            console.error('Error in createwg command:', err);
+            return m.reply(`❌ Gagal membuat permintaan WireGuard: ${err.message}`);
+        }
 
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                return m.reply(`❌ Gagal membuat permintaan WireGuard: ${data.error || 'Terjadi kesalahan'}`);
-            }
-
-            const reqId = data.id;
+        try {
 
             // OWNER_NUMBER is required at startup and normalized to a JID.
             const ownerJid = settings.ownerNumber;
@@ -82,7 +76,7 @@ export default {
 
         } catch (err) {
             console.error('Error in createwg command:', err);
-            return m.reply(`❌ Gagal menghubungi server Sakura: ${err.message}`);
+            return m.reply(`❌ Permintaan ${reqId} tercatat, tapi gagal mengirim notifikasi ke Owner: ${err.message}`);
         }
     }
 };

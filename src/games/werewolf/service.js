@@ -1,3 +1,4 @@
+import { pickedOption } from '../../lib/pollVote.js';
 import logger from '../../utils/logger.js';
 import { FACTIONS, PHASES, ROLE_META, ROLES, roleDeckFor } from './constants.js';
 import {
@@ -47,6 +48,9 @@ const playerDataFromMessage = (m) => {
         name: m.pushName || m.sender?.split('@')[0] || 'Player',
     };
 };
+
+// WhatsApp allows at most 12 options per poll.
+const MAX_POLL_OPTIONS = 12;
 
 const isHost = (game, player) => player?.jid === game.hostJid;
 
@@ -275,7 +279,7 @@ const tutorialText = () =>
         'Pagi hari, bot mengumumkan siapa yang mati. Pemain yang masih hidup boleh berdiskusi dan menebak siapa Werewolf.',
         '',
         '*F. VOTING — DI GRUP*',
-        `Saat voting dibuka, kirim ${command('.ww vote <nomor>')} untuk memilih orang yang dicurigai.`,
+        `Saat voting dibuka, ketuk nama di poll atau kirim ${command('.ww vote <nomor>')} untuk memilih orang yang dicurigai.`,
         'Vote masih bisa diganti sebelum waktunya habis.',
         '_Jika jumlah vote seri, tidak ada yang dikeluarkan dan game langsung masuk ke malam berikutnya._',
         '',
@@ -1536,22 +1540,77 @@ export class WerewolfService {
         }
         this.enterPhase(game, PHASES.VOTING);
         game.votes = new Map();
+        game.votePoll = null;
         const list = targetList(game);
+        const usePoll =
+            game.runtime.sock?.transport === 'zapo' &&
+            alivePlayers(game).length <= MAX_POLL_OPTIONS;
         await this.sendVisual(
             game.runtime.sock,
             game.groupJid,
-            `*⌂ W E R E W O L F — V O T I N G*\n_Saatnya desa menentukan siapa yang harus dieliminasi._\n\n${list}\n\nGunakan ${command('.ww vote <nomor>')}\nWaktu: *${Math.round(
+            `*⌂ W E R E W O L F — V O T I N G*\n_Saatnya desa menentukan siapa yang harus dieliminasi._\n\n${list}\n\n${usePoll ? 'Ketuk pilihan di poll, atau gunakan' : 'Gunakan'} ${command('.ww vote <nomor>')}\nWaktu: *${Math.round(
                 game.settings.votingDurationMs / 1000
             )} detik*`,
             WEREWOLF_MEDIA.voting,
             mentionsOf(alivePlayers(game))
         );
+        if (usePoll) await this.sendVotePoll(game);
         this.setPhaseTimer(
             game,
             game.settings.votingDurationMs,
             (groupJid, phase, version) => this.resolveVoting(groupJid, phase, version),
             'Voting'
         );
+    }
+
+    async sendVotePoll(game) {
+        const targets = numberedPlayers(game).map(({ player, number }) => ({
+            jid: player.jid,
+            option: `${number}. ${player.name}`.slice(0, 100),
+        }));
+        try {
+            const { key } = await game.runtime.sock.sendMessage(game.groupJid, {
+                poll: {
+                    name: 'Siapa yang harus dieliminasi? (hanya suara pemain hidup yang dihitung)',
+                    values: targets.map(({ option }) => option),
+                    selectableCount: 1,
+                },
+            });
+            game.votePoll = { id: key.id, targets };
+        } catch (error) {
+            logger.warn(`Werewolf poll voting gagal: ${error.message}`);
+        }
+    }
+
+    /** @returns {Promise<boolean>} true when the vote belongs to this group's voting poll */
+    async handlePollVote(sock, m) {
+        const update = m.message.pollUpdateMessage;
+        const poll = this.manager.get(m.chat)?.votePoll;
+        if (!poll || update.pollCreationMessageKey?.id !== poll.id) return false;
+
+        const { game, player } = this.getContext(m);
+        if (!player?.alive || game.phase !== PHASES.VOTING || game.transitionLock) return true;
+        const option = pickedOption(
+            update,
+            poll.targets.map((target) => target.option)
+        );
+        const target = poll.targets.find((candidate) => candidate.option === option);
+        if (!target) {
+            game.votes.delete(player.jid);
+            return true;
+        }
+        // The target may have left the group after the poll was sent.
+        if (!alivePlayers(game).some(({ jid }) => jid === target.jid)) return true;
+        await this.recordVote(sock, game, player, target.jid);
+        return true;
+    }
+
+    async recordVote(sock, game, player, targetJid) {
+        game.runtime.sock = sock;
+        game.votes.set(player.jid, targetJid);
+        if (game.votes.size === alivePlayers(game).length) {
+            await this.resolveVoting(game.groupJid, PHASES.VOTING, game.phaseVersion);
+        }
     }
 
     async handleVote(sock, m, value) {
@@ -1564,13 +1623,8 @@ export class WerewolfService {
         if (game.transitionLock) return this.reply(m, '⏳ Voting sedang diproses.');
         const target = resolveNumberedTarget(game, value);
         if (!target) return this.reply(m, '❌ Target voting tidak valid.');
-        game.runtime.sock = sock;
-        game.votes.set(player.jid, target.jid);
         await this.reply(m, '✅ Vote kamu berhasil dicatat.');
-
-        if (game.votes.size === alivePlayers(game).length) {
-            await this.resolveVoting(game.groupJid, PHASES.VOTING, game.phaseVersion);
-        }
+        await this.recordVote(sock, game, player, target.jid);
         return null;
     }
 
@@ -1776,6 +1830,8 @@ export class WerewolfService {
 }
 
 export const werewolfService = new WerewolfService();
+
+export const handleWerewolfPollVote = (sock, m) => werewolfService.handlePollVote(sock, m);
 
 export const recordWerewolfPrivateContact = (m) => werewolfService.recordPrivateContact(m);
 

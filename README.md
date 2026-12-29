@@ -70,6 +70,13 @@ gambar, atau audio tetap berjalan di bot dengan Gemini, lalu hasilnya disimpan k
 pengaturan. Client memakai `KANATA_CORE_URL` untuk data/auth serta
 `KANATA_BOT_WEBHOOK_URL` untuk operasi bot.
 
+Owner bisa mengetik `.ai website <brief>` untuk membuat dan memublikasikan satu halaman HTML.
+Contoh: `.ai website Buat landing page kedai kopi dengan slug kopi-senja`.
+Owner juga bisa reply dokumen HTML lengkap dengan `.ai coba buatkan web nya` untuk memublikasikan halaman yang sama. Jika JavaScript inline gagal dicek, AI hanya memperbaiki skrip yang bermasalah.
+Link publiknya tersedia di `https://kanata.irengcloud.com/r/<slug>` dan file disimpan di
+`data/generated-sites/`. Slug baru diperlukan untuk setiap publikasi. Halaman mendukung CSS
+dan JavaScript inline serta berjalan dalam sandbox browser.
+
 ## Fitur command
 
 Plugin aktif dikelompokkan dalam:
@@ -97,6 +104,37 @@ Untuk menguji `.playcall` di nomor bot tes, jalankan sesi utama dengan `WA_TRANS
 Dari akun owner, kirim `.playcall test` di chat pribadi, tunggu pesan siap, lalu telepon bot
 dalam dua menit. Bot memutar nada tiga detik dan menutup panggilan saat selesai.
 `.playcall <judul atau link YouTube>` memakai alur yang sama untuk lagu berdurasi maksimal enam menit.
+Untuk panggilan grup, owner mengirim `.playcall` di grup, menunggu tulisan siap, lalu
+memulai panggilan suara dari grup tersebut dan mengundang bot dalam dua menit.
+Bot keluar sendiri saat audio selesai.
+
+### Tema grup (Zapo dan Baileys)
+
+Command `.tema` (alias `.settema`, `.theme`, `.wallpaper`) memakai helper karya
+RenTakamori dengan referensi Elaina Baileys. Pengiriman tersedia pada transport
+Baileys dan `zapo-js`. Adapter Zapo memasang plugin internal yang menghubungkan
+payload tema langsung ke `SenderKeyManager`, sesi Signal, dan query stanza Zapo.
+Byte protobuf tema dipertahankan tanpa dikodekan ulang oleh schema pesan biasa.
+Plugin memakai penyimpanan kunci sesi aktif, termasuk pada jadibot.
+
+- `.tema pink` atau `.tema #121212`: wallpaper warna solid.
+- `.tema preset pink`: preset tema WhatsApp; `.tema list` menampilkan 49 preset.
+- `.tema bubble royal-blue`: ubah bubble saja.
+- `.tema preset pink bubble royal-blue`: tema dengan bubble berbeda.
+- Reply foto/GIF/video dengan `.tema gambar`, atau kirim media dengan caption `.tema`.
+- `.tema gambar bubble pink-tonal`: wallpaper media dengan bubble.
+- `.tema https://example.com/wallpaper.jpg`: wallpaper dari URL HTTP/HTTPS.
+- `.tema reset`: kembali ke tema bawaan.
+
+Penggantian tema dibatasi untuk admin grup atau owner bot. Bot harus menjadi admin
+jika perubahan info grup dibatasi. Media maksimal 10 MiB; gambar maksimal 40 megapiksel.
+GIF/video memakai frame pertama melalui FFmpeg. Pengiriman menunggu ACK server;
+jika timeout atau koneksi terputus, periksa grup sebelum mengulang. Tampilan akhir
+tetap perlu diperiksa di perangkat WhatsApp anggota.
+
+Helper dipasang pada setiap socket baru, termasuk jadibot. Setelah pembaruan,
+muat ulang proses bot untuk memasang method socket; konfigurasi transport dan sesi
+WhatsApp yang sedang berjalan tidak otomatis diubah.
 
 ## Struktur penting
 

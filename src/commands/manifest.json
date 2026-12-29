@@ -106,6 +106,21 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/ai/rangkum.js",
+    "index": 0,
+    "name": "rangkum",
+    "aliases": [
+      "summary",
+      "rekap"
+    ],
+    "description": "Rangkum obrolan grup atau tanya isinya (.rangkum [jam] [pertanyaan])",
+    "category": "AI",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/ai/resetai.js",
     "index": 0,
     "name": "resetai",
@@ -507,11 +522,10 @@
     "index": 0,
     "name": "playcall",
     "aliases": [],
-    "description": "Putar audio di panggilan WhatsApp",
+    "description": "Putar audio di panggilan pribadi atau grup WhatsApp",
     "category": "Downloader",
     "guards": [
-      "owner",
-      "private"
+      "owner"
     ],
     "buttonPrefix": "",
     "hasHandleButton": false,
@@ -540,6 +554,49 @@
       "redditdl"
     ],
     "description": "Download Reddit video",
+    "category": "Downloader",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/downloader/social.js",
+    "index": 0,
+    "name": "soundcloud",
+    "aliases": [
+      "scdl"
+    ],
+    "description": "Download audio SoundCloud",
+    "category": "Downloader",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/downloader/social.js",
+    "index": 1,
+    "name": "twitter",
+    "aliases": [
+      "x",
+      "twdl"
+    ],
+    "description": "Download video Twitter/X",
+    "category": "Downloader",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/downloader/social.js",
+    "index": 2,
+    "name": "bluesky",
+    "aliases": [
+      "bsky"
+    ],
+    "description": "Download video Bluesky",
     "category": "Downloader",
     "guards": [],
     "buttonPrefix": "",
@@ -1071,6 +1128,126 @@
     "hasHandleSession": true
   },
   {
+    "file": "src/commands/games/tebak.js",
+    "index": 0,
+    "name": "tebakkata",
+    "aliases": [
+      "tkata"
+    ],
+    "description": "Game Tebak Kata",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 1,
+    "name": "tebaktebakan",
+    "aliases": [
+      "tebakan"
+    ],
+    "description": "Game Tebak-tebakan",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 2,
+    "name": "tekateki",
+    "aliases": [
+      "tekis"
+    ],
+    "description": "Game Teka-teki",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 3,
+    "name": "asahotak",
+    "aliases": [],
+    "description": "Game Asah Otak",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 4,
+    "name": "siapakahaku",
+    "aliases": [
+      "siapaaku"
+    ],
+    "description": "Game Siapakah Aku",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 5,
+    "name": "susunkata",
+    "aliases": [],
+    "description": "Game Susun Kata",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 6,
+    "name": "lengkapikalimat",
+    "aliases": [
+      "lengkapi"
+    ],
+    "description": "Game Lengkapi Kalimat",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 7,
+    "name": "caklontong",
+    "aliases": [],
+    "description": "Game Cak Lontong",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
+    "file": "src/commands/games/tebak.js",
+    "index": 8,
+    "name": "tebakbendera",
+    "aliases": [
+      "bendera"
+    ],
+    "description": "Game Tebak Bendera",
+    "category": "Games",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": true
+  },
+  {
     "file": "src/commands/games/tictactoe.js",
     "index": 0,
     "name": "tictactoe",
@@ -1238,8 +1415,7 @@
     "index": 0,
     "name": "hidetag",
     "aliases": [
-      "ht",
-      "tagall"
+      "ht"
     ],
     "description": "Tag semua anggota grup (teks, atau reply media untuk mengirim ulang)",
     "category": "Group",
@@ -1260,6 +1436,59 @@
     "guards": [
       "admin",
       "botAdmin"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/group/linkgroup.js",
+    "index": 0,
+    "name": "linkgroup",
+    "aliases": [
+      "linkgc",
+      "linkgrup"
+    ],
+    "description": "Ambil link undangan grup",
+    "category": "Group",
+    "guards": [
+      "group",
+      "admin",
+      "botAdmin"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/group/linkgroup.js",
+    "index": 1,
+    "name": "revoke",
+    "aliases": [
+      "resetlink"
+    ],
+    "description": "Reset link undangan grup",
+    "category": "Group",
+    "guards": [
+      "group",
+      "admin",
+      "botAdmin"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/group/linkgroup.js",
+    "index": 2,
+    "name": "jointo",
+    "aliases": [
+      "joingc"
+    ],
+    "description": "Bot bergabung ke grup lewat link (owner)",
+    "category": "Owner",
+    "guards": [
+      "owner"
     ],
     "buttonPrefix": "",
     "hasHandleButton": false,
@@ -1376,7 +1605,7 @@
       "setopt",
       "option"
     ],
-    "description": "Atur opsi fitur grup (Antilink, Antitoxic, dll)",
+    "description": "Atur opsi fitur grup (Antilink, Antitoxic, Antimedia, Antiviewonce, dll)",
     "category": "Group",
     "guards": [
       "admin"
@@ -1458,6 +1687,40 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/group/tagall.js",
+    "index": 0,
+    "name": "tagall",
+    "aliases": [
+      "everyone"
+    ],
+    "description": "Mention semua anggota dengan daftar terlihat (khusus admin)",
+    "category": "Group",
+    "guards": [
+      "group"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/group/theme.js",
+    "index": 0,
+    "name": "tema",
+    "aliases": [
+      "settema",
+      "theme",
+      "wallpaper"
+    ],
+    "description": "Atur tema, bubble, dan wallpaper grup",
+    "category": "Group",
+    "guards": [
+      "group"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/info/is.js",
     "index": 0,
     "name": "is",
@@ -1484,6 +1747,34 @@
     "description": "Show available commands in text format",
     "category": "Info",
     "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/info/menubanner.js",
+    "index": 0,
+    "name": "menubanner",
+    "aliases": [],
+    "description": "Lihat tiga rancangan banner menu Kanata",
+    "category": "Info",
+    "guards": [
+      "owner"
+    ],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/info/menutest.js",
+    "index": 0,
+    "name": "menutest",
+    "aliases": [],
+    "description": "Bandingkan tiga gaya menu WhatsApp",
+    "category": "Info",
+    "guards": [
+      "owner"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -1529,6 +1820,42 @@
     ],
     "description": "Info source code bot (repo GitHub)",
     "category": "Info",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/islamic/quran.js",
+    "index": 0,
+    "name": "surah",
+    "aliases": [],
+    "description": "Info surah Al-Quran",
+    "category": "Islamic",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/islamic/quran.js",
+    "index": 1,
+    "name": "tafsir",
+    "aliases": [],
+    "description": "Tafsir surah per ayat (.tafsir <surah> [ayat])",
+    "category": "Islamic",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/islamic/quran.js",
+    "index": 2,
+    "name": "murottal",
+    "aliases": [],
+    "description": "Murottal surah (Misyari Rasyid)",
+    "category": "Islamic",
     "guards": [],
     "buttonPrefix": "",
     "hasHandleButton": false,
@@ -1877,6 +2204,22 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/owner/listch.js",
+    "index": 0,
+    "name": "listch",
+    "aliases": [
+      "mych",
+      "channels",
+      "listsaluran"
+    ],
+    "description": "Daftar channel yang diikuti bot (tandai yang bot jadi owner/admin)",
+    "category": "Owner",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/owner/listsrv.js",
     "index": 0,
     "name": "listsrv",
@@ -1915,6 +2258,22 @@
     "description": "Toggle wajib gabung grup untuk chat pribadi",
     "category": "Owner",
     "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/owner/nallidev.js",
+    "index": 0,
+    "name": "deposit",
+    "aliases": [
+      "nsbind"
+    ],
+    "description": "NalliShop DEV • owner-only wallet simulation",
+    "category": "Owner",
+    "guards": [
+      "owner"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -2087,6 +2446,18 @@
       "demobutton"
     ],
     "description": "Kirim pesan test interactive button (khusus owner)",
+    "category": "Owner",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/owner/testmsg.js",
+    "index": 0,
+    "name": "test",
+    "aliases": [],
+    "description": "Tes jenis pesan WhatsApp baru (khusus owner)",
     "category": "Owner",
     "guards": [],
     "buttonPrefix": "",
@@ -2410,6 +2781,21 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/sticker/emojimix.js",
+    "index": 0,
+    "name": "emojimix",
+    "aliases": [
+      "mix",
+      "emix"
+    ],
+    "description": "Gabungkan 2 emoji jadi stiker (.emojimix 😀+😍)",
+    "category": "Sticker",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/sticker/qc.js",
     "index": 0,
     "name": "qc",
@@ -2545,6 +2931,21 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/tools/cekai.js",
+    "index": 0,
+    "name": "cekai",
+    "aliases": [
+      "aicheck",
+      "aidetect"
+    ],
+    "description": "Cek sinyal AI pada foto, video, audio, teks, atau postingan Meta",
+    "category": "Tools",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/tools/cekbank.js",
     "index": 0,
     "name": "cekbank",
@@ -2611,6 +3012,21 @@
       "get"
     ],
     "description": "Ambil URL dan siapkan video/audio untuk pemutar WhatsApp",
+    "category": "Tools",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/tools/google.js",
+    "index": 0,
+    "name": "google",
+    "aliases": [
+      "search",
+      "cari"
+    ],
+    "description": "Cari di web",
     "category": "Tools",
     "guards": [],
     "buttonPrefix": "",
@@ -3026,6 +3442,21 @@
     "hasHandleSession": false
   },
   {
+    "file": "src/commands/utility/etalase.js",
+    "index": 0,
+    "name": "etalase",
+    "aliases": [
+      "katalog",
+      "pricelist"
+    ],
+    "description": "Etalase produk & pricelist bot",
+    "category": "Utility",
+    "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
     "file": "src/commands/utility/interactivedebug.js",
     "index": 0,
     "name": "interactivedebug",
@@ -3049,7 +3480,7 @@
       "bill",
       "tagihan"
     ],
-    "description": "Create a PDF invoice instantly. Usage: .invoice <item> | <price> | <customer_name> | <qty>",
+    "description": "Create a PDF invoice instantly. Usage: .invoice <item> | <price> | <customer> | <qty> | <date> | <from> | <to_address>",
     "category": "Utility",
     "guards": [],
     "buttonPrefix": "",

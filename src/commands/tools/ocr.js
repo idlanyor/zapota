@@ -2,9 +2,9 @@ import { downloadMediaBuffer } from '../../wa/helpers.js';
 import { settings } from '../../config/settings.js';
 
 import { env } from '../../config/env.js';
-const BASE = (env.KANATA_BASE_URL || 'https://ai.kanata.web.id').replace(/\/+$/, '');
-const KEY = env.KANATA_API_KEY;
-const MODEL = 'ag/gemini-3-flash';
+const BASE = (env.AI_AGENT_BASE_URL || '').replace(/\/+$/, '');
+const KEY = env.AI_AGENT_API_KEY;
+const MODEL = env.AI_AGENT_MODEL;
 
 const SYSTEM_PROMPT =
     'You are a strict OCR engine. Transcribe ONLY the exact visible text in the image, verbatim, preserving line breaks and punctuation. Do not add greetings, commentary, explanation, markdown fences, or any extra characters. If there is no text, return an empty response.';
@@ -27,8 +27,8 @@ export default {
             );
         }
 
-        if (!KEY) {
-            return m.reply('KANATA_API_KEY belum diset di .env');
+        if (!KEY || !BASE) {
+            return m.reply('AI_AGENT_API_KEY / AI_AGENT_BASE_URL belum diset di .env');
         }
 
         await m.react('⏳');
@@ -39,27 +39,25 @@ export default {
             const mimeType = mime || 'image/jpeg';
             const imageBase64 = buffer.toString('base64');
 
-            const res = await fetch(`${BASE}/v1/chat/completions`, {
+            const res = await fetch(`${BASE}/messages`, {
                 method: 'POST',
                 headers: {
-                    Authorization: `Bearer ${KEY}`,
-                    'Content-Type': 'application/json',
+                    'x-api-key': KEY,
+                    'anthropic-version': '2023-06-01',
+                    'content-type': 'application/json',
                 },
                 body: JSON.stringify({
                     model: MODEL,
-                    temperature: 0,
                     max_tokens: 4096,
-                    stream: false,
+                    temperature: 0,
+                    system: SYSTEM_PROMPT,
                     messages: [
-                        { role: 'system', content: SYSTEM_PROMPT },
                         {
                             role: 'user',
                             content: [
                                 {
-                                    type: 'image_url',
-                                    image_url: {
-                                        url: `data:${mimeType};base64,${imageBase64}`,
-                                    },
+                                    type: 'image',
+                                    source: { type: 'base64', media_type: mimeType, data: imageBase64 },
                                 },
                                 {
                                     type: 'text',
@@ -77,7 +75,11 @@ export default {
             }
 
             const json = await res.json();
-            const out = (json?.choices?.[0]?.message?.content || '').trim();
+            const out = (json?.content || [])
+                .filter((c) => c.type === 'text')
+                .map((c) => c.text)
+                .join('')
+                .trim();
 
             await m.reply(out || 'Tidak ada teks terdeteksi.');
             await m.react('✅');

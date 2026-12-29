@@ -1,8 +1,20 @@
 import { sessionManager } from '../../utils/session.js';
 import axios from 'axios';
+import { pickedOption } from '../../lib/pollVote.js';
 import { awardMinigameWin } from '../../services/rpgService.js';
 
-const subjects = ['matematika', 'ipa', 'ips', 'pkn', 'bahasa_indonesia', 'sejarah'];
+// must match the API's accepted list; unknown names return HTTP 400
+const subjects = ['matematika', 'ipa', 'ips', 'pkn', 'bindo', 'bing', 'tik', 'penjas', 'pai', 'jawa'];
+
+// WhatsApp's limits for a poll question and a poll option.
+const fitsPoll = (question, options) =>
+    question.length <= 255 && options.every((option) => option.length <= 100);
+
+/** Letter picked in this game's poll, or undefined (other poll, or vote withdrawn). */
+const pollAnswer = (update, { pollId, options }) => {
+    if (!pollId || update.pollCreationMessageKey?.id !== pollId) return;
+    return pickedOption(update, options)?.[0].toLowerCase();
+};
 
 export default {
     name: 'cerdascermat',
@@ -41,11 +53,10 @@ export default {
             const questionData = data.data.soal[randomIndex];
 
             // Susun opsi pilihan ganda
-            let optionsText = '';
-            questionData.semua_jawaban.forEach((opt) => {
+            const options = questionData.semua_jawaban.map((opt) => {
                 const key = Object.keys(opt)[0]; // 'a', 'b', 'c', 'd'
                 const val = opt[key];
-                optionsText += `${key.toUpperCase()}. ${val}\n`;
+                return `${key.toUpperCase()}. ${val}`;
             });
 
             const answer = questionData.jawaban_benar.toLowerCase();
@@ -54,12 +65,27 @@ export default {
                 commandName: 'cerdascermat',
                 jawaban: answer, // contoh: 'c'
                 attempts: {}, // Tracker nyawa per user
+                options,
             };
+
+            const pollQuestion = `CERDAS CERMAT: ${subject.toUpperCase()}\n\n${questionData.pertanyaan}`;
+            if (sock.transport === 'zapo' && fitsPoll(pollQuestion, options)) {
+                const { key } = await sock.sendMessage(m.chat, {
+                    poll: {
+                        name: pollQuestion,
+                        values: options,
+                        selectableCount: 1,
+                        hideParticipantName: true,
+                    },
+                });
+                sessionManager.create(m.chat, { ...sessionData, pollId: key.id });
+                return;
+            }
 
             const caption =
                 `*CERDAS CERMAT: ${subject.toUpperCase()}*\n\n` +
                 `Soal: ${questionData.pertanyaan}\n\n` +
-                `${optionsText}\n` +
+                `${options.join('\n')}\n\n` +
                 `Balas pesan ini dengan jawaban yang benar (A, B, C, atau D)!`;
 
             await m.reply(caption);
@@ -74,20 +100,31 @@ export default {
         // Abaikan jika game masih dalam tahap loading
         if (session.data.isStarting) return;
 
-        // Hanya proses jawaban jika user me-reply pesan dari bot
-        if (!m.quoted || !m.quoted.fromMe) return;
+        const isVote = m.mtype === 'pollUpdateMessage';
+        const vote = isVote && pollAnswer(m.message.pollUpdateMessage, session.data);
+        // Selain vote di poll soal ini, hanya proses reply ke pesan bot
+        if (isVote ? !vote : !m.quoted?.fromMe) return;
 
         const sender = m.sender;
+        // Vote tidak bisa di-quote, jadi penjawabnya di-mention
+        const respond = (text) =>
+            isVote
+                ? sock.sendMessage(m.chat, {
+                      text: `@${sender.split('@')[0]} ${text}`,
+                      mentions: [sender],
+                  })
+                : m.reply(text);
         const currentAttempts = session.data.attempts[sender] || 0;
 
         // Karena ini pilihan ganda (hanya 4 opsi), kita beri jatah 1x percobaan saja per user agar tidak spam tebak
         if (currentAttempts >= 1) {
+            if (isVote) return; // ketukan ulang di poll tidak dibalas supaya tidak spam
             return m.reply(
                 '❌ Kesempatan menebakmu sudah habis untuk soal ini! Berikan kesempatan pada yang lain.'
             );
         }
 
-        const userAnswer = m.body.toLowerCase().trim();
+        const userAnswer = vote || m.body.toLowerCase().trim();
         const correctAnswer = session.data.jawaban;
 
         // Validasi input user (hanya a, b, c, d)
@@ -117,10 +154,14 @@ export default {
                     successMsg += `\n🆙 *LEVEL UP!* Selamat, kamu naik ke Level ${rewardInfo.newLevel}! Status max HP & Energi bertambah!`;
                 }
             }
-            await m.reply(successMsg, { mentions: [sender] });
+            if (isVote) {
+                await sock.sendMessage(m.chat, { text: successMsg, mentions: [sender] });
+            } else {
+                await m.reply(successMsg, { mentions: [sender] });
+            }
         } else {
             session.data.attempts[sender] = currentAttempts + 1;
-            await m.reply(
+            await respond(
                 `❌ *SALAH!*\n\nKesempatanmu habis! Kamu tidak bisa menebak lagi di soal ini.`
             );
         }

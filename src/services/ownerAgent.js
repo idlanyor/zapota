@@ -44,6 +44,7 @@ import {
     gitDiff,
     gitCommit,
     gitRollback,
+    rollbackTarget,
     validateCodeSnippet,
 } from './selfManagementService.js';
 import { env } from '../config/env.js';
@@ -259,6 +260,11 @@ const DANGEROUS_PATTERNS = [
     /\bpm2\s+(delete|kill)\b/i,
     /\bgit\s+reset\s+--hard\b/i,
     /\bgit\s+push\s+--force\b/i,
+    /\bgit\s+(restore|clean)\b/i,
+    /\bgit\s+checkout\b[^;&|]*\s(--|-f|\.|src\/\S*)(\s|$)/i,
+    /\bgit\s+stash\b(?!\s+(list|show))/i,
+    /\bgit\s+add\s+(-A|--all|-u|\.)(?=\s|;|&|\||$)/,
+    /\bgit\s+commit\s+(-[a-z]*a|--all)/,
     /\bdrop\s+(table|database)\b/i,
     /\btruncate\s+table\b/i,
     /\buserdel\b/i,
@@ -297,7 +303,9 @@ export const resolvePendingConfirmation = async (m, confirmed) => {
         return 'Command dibatalkan.';
     }
 
-    const result = await executeShell(pending.command);
+    const result = pending.run
+        ? await pending.run().catch((e) => `Gagal: ${e.message}`)
+        : await executeShell(pending.command);
     await appendAuditLog({
         type: 'run_shell_confirmed',
         chat: m.chat,
@@ -306,6 +314,17 @@ export const resolvePendingConfirmation = async (m, confirmed) => {
         result: result.slice(0, 2000),
     });
     return `✅ Command dikonfirmasi dan dijalankan:\n\n${result}`;
+};
+
+/** Rollback membuang perubahan, jadi selalu menunggu "confirm" dari Owner. */
+export const requestRollback = async (m, file) => {
+    const rel = await rollbackTarget(file);
+    pendingConfirmations.set(m.chat, {
+        command: `git checkout HEAD -- ${rel}`,
+        run: () => gitRollback(rel),
+        timestamp: Date.now(),
+    });
+    return `BELUM dijalankan. Rollback ${rel} akan membuang perubahan yang belum di-commit di file itu. Balas "confirm" atau "cancel" dalam 2 menit.`;
 };
 
 // --- Tool execution ---
@@ -515,6 +534,8 @@ export const runOwnerAgent = async (sock, m) => {
         });
 
         const toolUses = response.content.filter((b) => b.type === 'tool_use');
+        // 9router kadang mengembalikan nama tool bersufiks _ide (run_shell_ide).
+        for (const t of toolUses) t.name = t.name.replace(/_ide$/, '');
         const textBlocks = response.content
             .filter((b) => b.type === 'text')
             .map((b) => b.text)
@@ -604,13 +625,13 @@ export const runOwnerAgent = async (sock, m) => {
                 result = await gitDiff(toolUse.input?.target || '');
             } else if (toolUse.name === 'git_commit') {
                 try {
-                    result = await gitCommit(toolUse.input.message, toolUse.input.files || '.');
+                    result = await gitCommit(toolUse.input.message, toolUse.input.files);
                 } catch (e) {
                     result = `Gagal commit git: ${e.message}`;
                 }
             } else if (toolUse.name === 'git_rollback') {
                 try {
-                    result = await gitRollback(toolUse.input?.target || 'HEAD');
+                    result = await requestRollback(m, toolUse.input?.file || toolUse.input?.target);
                 } catch (e) {
                     result = `Gagal rollback git: ${e.message}`;
                 }

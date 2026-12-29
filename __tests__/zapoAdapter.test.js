@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { jest } from '@jest/globals';
+import { proto } from 'zapo-js';
 import { createZapoFacade, sanitizeCustomNodes } from '../src/wa/zapoAdapter.js';
 
 const makeFacade = () => {
@@ -44,13 +45,61 @@ const makeFacade = () => {
         },
         profile: { getProfilePicture: jest.fn() },
     });
-    const store = { destroy: jest.fn(async () => {}) };
+    const session = {
+        messages: { listByThread: jest.fn(async () => []) },
+        contacts: { getByJid: jest.fn(async () => null), upsert: jest.fn(async () => {}) },
+    };
+    const store = { destroy: jest.fn(async () => {}), session: jest.fn(() => session) };
     return { zapo, store, facade: createZapoFacade({ zapo, store, reconnect: false }) };
 };
 
 const once = (emitter, event) => new Promise((resolve) => emitter.once(event, resolve));
 
 describe('Zapo Baileys facade', () => {
+    test('chatHistory decodes stored messages oldest first with saved names', async () => {
+        const { store, facade } = makeFacade();
+        const { messages, contacts } = store.session();
+        const record = (id, timestampMs, text) => ({
+            id,
+            fromMe: false,
+            participantJid: '111:5@lid',
+            timestampMs,
+            messageBytes: proto.Message.encode({ conversation: text }).finish(),
+        });
+        messages.listByThread.mockResolvedValue([
+            record('c', 300, 'baru'),
+            record('b', 200, 'lama'),
+            record('a', 50, 'di luar rentang'),
+        ]);
+        contacts.getByJid.mockResolvedValue({ pushName: 'Budi' });
+
+        const history = await facade.chatHistory('g@g.us', { sinceMs: 100, limit: 10 });
+
+        expect(contacts.getByJid).toHaveBeenCalledWith('111@lid');
+        expect(history.map((h) => [h.id, h.name, h.message.conversation])).toEqual([
+            ['b', 'Budi', 'lama'],
+            ['c', 'Budi', 'baru'],
+        ]);
+    });
+
+    test('a push name is saved once per sender until it changes', () => {
+        const { zapo, store } = makeFacade();
+        const receive = (pushName) =>
+            zapo.emit('message', {
+                key: { remoteJid: 'g@g.us', participant: '111@lid', id: 'x', fromMe: false },
+                pushName,
+                message: { conversation: 'halo' },
+            });
+        receive('Budi');
+        receive('Budi');
+        receive('Budi S');
+        const { upsert } = store.session().contacts;
+        expect(upsert.mock.calls.map(([c]) => [c.jid, c.pushName])).toEqual([
+            ['111@lid', 'Budi'],
+            ['111@lid', 'Budi S'],
+        ]);
+    });
+
     test('forwards image externalAdReply through raw Zapo context info', async () => {
         const { zapo, facade } = makeFacade();
         const image = Buffer.from('image');
@@ -218,6 +267,27 @@ describe('Zapo Baileys facade', () => {
             vote: { selectedOptions: [Buffer.from('hash')] },
             selectedOptionNames: ['A'],
         });
+    });
+
+    test('emits a poll vote once, decrypted, not its encrypted copy', () => {
+        const { zapo, facade } = makeFacade();
+        const key = { remoteJid: 'group@g.us', participant: 'voter@lid', id: 'vote-id' };
+        const encrypted = { pollUpdateMessage: { vote: { encPayload: Buffer.from('x') } } };
+        const upserts = [];
+        facade.ev.on('messages.upsert', (event) => upserts.push(event.messages[0]));
+
+        zapo.emit('message', { key, message: encrypted, timestampSeconds: 1, pushName: 'Voter' });
+        zapo.emit('message_addon', {
+            key,
+            kind: 'poll_vote',
+            targetMessageId: 'poll-id',
+            decrypted: { pollVote: { selectedOptions: [Buffer.from('hash')] } },
+            raw: encrypted,
+        });
+
+        expect(upserts).toHaveLength(1);
+        expect(upserts[0].message.pollUpdateMessage.vote.selectedOptions).toHaveLength(1);
+        expect(upserts[0].pushName).toBe('Voter');
     });
 
     test('maps newsletter metadata and remembers sender name', async () => {

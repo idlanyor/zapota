@@ -28,22 +28,32 @@ const loadTestAudio = async () => {
 
 export default {
     name: 'playcall',
-    description: 'Putar audio di panggilan WhatsApp',
+    description: 'Putar audio di panggilan pribadi atau grup WhatsApp',
     category: 'Downloader',
-    guards: ['owner', 'private'],
+    guards: ['owner'],
     execute: async (sock, m, args, text) => {
+        if (m.isOwner !== true) return m.reply('Playback panggilan hanya tersedia untuk owner.');
         if (!sock.callPlayback) return m.reply('Playback panggilan belum aktif di bot ini.');
         const query = text?.trim();
         if (!query)
             return m.reply('Kirim *.playcall test* atau *.playcall <judul atau link YouTube>*.');
 
         try {
-            const title = await sock.callPlayback.prepare([m.chat, m.chatAlt], async () => {
+            const groupJid = m.isGroup ? m.chat : undefined;
+            const loadAudio = async () => {
                 if (query.toLowerCase() === 'test') return loadTestAudio();
                 const video = await resolveYouTubeVideo(query);
                 return downloadYouTubeAudio(video.url, { limits });
-            });
-            await m.reply(`*${title}* siap. Telepon bot lewat WhatsApp dalam 2 menit.`);
+            };
+            const title = await sock.callPlayback.prepare(
+                groupJid ? [] : [m.chat, m.chatAlt],
+                loadAudio,
+                { groupJid }
+            );
+            const instruction = groupJid
+                ? 'Mulai panggilan suara dari grup ini dan undang bot dalam 2 menit.'
+                : 'Telepon bot lewat WhatsApp dalam 2 menit.';
+            await m.reply(`*${title}* siap. ${instruction}`);
         } catch (error) {
             logger.error(`[playcall] ${error.message}`, 'PLAYCALL');
             await m.reply(`Gagal menyiapkan audio. ${error.message}`);

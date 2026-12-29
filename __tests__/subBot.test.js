@@ -37,6 +37,7 @@ jest.unstable_mockModule('../src/middlewares/deleteServer.js', () => ({
 }));
 jest.unstable_mockModule('../src/games/werewolf/service.js', () => ({
     recordWerewolfPrivateContact: jest.fn(),
+    handleWerewolfPollVote: jest.fn(),
 }));
 jest.unstable_mockModule('../src/lib/msgStore.js', () => ({
     saveMessage: jest.fn(),

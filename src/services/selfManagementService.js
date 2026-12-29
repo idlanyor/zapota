@@ -1,12 +1,13 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { exec, execSync } from 'child_process';
+import { exec, execFile, execSync } from 'child_process';
 import util from 'util';
 import { commands, reloadCommand, reloadFromManifest, unloadCommand } from '../lib/commands.js';
 import logger from '../utils/logger.js';
 
 const execAsync = util.promisify(exec);
+const execFileAsync = util.promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '../../');
@@ -369,16 +370,44 @@ export const gitDiff = async (target = '') => {
     return stdout.trim() || '(tidak ada perubahan git diff)';
 };
 
-export const gitCommit = async (message, files = '.') => {
+const git = (...args) => execFileAsync('git', args, { cwd: projectRoot });
+
+/** Satu file di dalam repo. Menolak '.', folder, opsi, glob, dan pathspec git. */
+export const repoFile = (input) => {
+    const raw = String(input || '').trim();
+    const full = path.resolve(projectRoot, raw);
+    const rel = path.relative(projectRoot, full);
+    const isDir = fs.existsSync(full) && fs.statSync(full).isDirectory();
+    if (!raw || !rel || rel.startsWith('..') || /^[-:]|[*?[]/.test(raw) || isDir) {
+        throw new Error(`Sebutkan path file yang spesifik, bukan "${raw}".`);
+    }
+    return rel;
+};
+
+// Hanya file yang disebut yang ikut, supaya pekerjaan lain yang belum di-commit tidak terbawa.
+export const gitCommit = async (message, files) => {
     if (!message) throw new Error('Commit message wajib diisi.');
-    const safeMessage = message.replace(/"/g, '\\"');
-    await execAsync(`git add ${files}`, { cwd: projectRoot });
-    const { stdout, stderr } = await execAsync(`git commit -m "${safeMessage}"`, { cwd: projectRoot });
+    const list = (Array.isArray(files) ? files : String(files || '').split(/[\s,]+/)).filter(Boolean);
+    if (!list.length) throw new Error('Sebutkan file yang mau di-commit.');
+    const paths = list.map(repoFile);
+    await git('add', '--', ...paths);
+    const { stdout, stderr } = await git('commit', '-m', message, '--', ...paths);
     return [stdout, stderr].filter(Boolean).join('\n').trim();
 };
 
-export const gitRollback = async (target = 'HEAD') => {
-    const { stdout, stderr } = await execAsync(`git checkout ${target} -- src/commands/`, { cwd: projectRoot });
+/** File yang boleh di-rollback: satu file command yang sudah terlacak git. */
+export const rollbackTarget = async (file) => {
+    const rel = repoFile(file);
+    if (!rel.startsWith('src/commands/') || !rel.endsWith('.js')) {
+        throw new Error('Rollback hanya untuk satu file .js di src/commands/.');
+    }
+    await git('ls-files', '--error-unmatch', '--', rel);
+    return rel;
+};
+
+export const gitRollback = async (file) => {
+    const rel = await rollbackTarget(file);
+    await git('checkout', 'HEAD', '--', rel);
     await rebuildManifest();
-    return [stdout, stderr].filter(Boolean).join('\n').trim() || 'Rollback src/commands berhasil.';
+    return `Rollback ${rel} ke HEAD berhasil.`;
 };

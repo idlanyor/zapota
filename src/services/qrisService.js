@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import QRCode from 'qrcode';
 /**
  * GoBiz / GoPay QRIS Service
  * Provides Dynamic QRIS generator according to ASPI EMVCo specification,
@@ -82,6 +83,21 @@ export function generateDynamicQris(amount, baseStaticQris = DEFAULT_STATIC_QRIS
  */
 export function getQrImageUrl(qrisString, size = 350) {
     return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(qrisString)}`;
+}
+
+/**
+ * Renders QR code locally to PNG buffer (no third-party API).
+ * @param {string} qrisString
+ * @param {number} [size=400]
+ * @returns {Promise<Buffer>}
+ */
+export async function getQrBuffer(qrisString, size = 400) {
+    return QRCode.toBuffer(qrisString, {
+        type: 'png',
+        width: size,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+    });
 }
 
 /**

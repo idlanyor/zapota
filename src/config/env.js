@@ -179,11 +179,26 @@ export const ENV_SPEC = Object.freeze({
     IRENG_API_URL: { group: 'ireng', desc: 'IrengCloud API URL', format: 'url' },
     IRENG_ADMIN_BASE_URL: { group: 'irengAdmin', desc: 'IrengCloud admin API URL', format: 'url' },
     IRENG_ADMIN_TOKEN: { group: 'irengAdmin', desc: 'IrengCloud admin token', secret: true },
+    IRENG_BILLING_CONFIRM_URL: {
+        group: 'irengBilling',
+        desc: 'IrengCloud payment confirm URL (default https://irengcloud.com/api/zapota/payment/confirm)',
+        format: 'url',
+    },
+    IRENG_BILLING_SECRET: {
+        group: 'irengBilling',
+        desc: 'HMAC secret shared with IrengCloud (ZAPOTA_WEBHOOK_SECRET)',
+        secret: true,
+    },
     INVOICE_API_KEY: { group: 'invoice', desc: 'Invoice API key', secret: true },
     SAKURA_API_URL: {
         group: 'wireguard',
         desc: 'WireGuard (createwg/accwg) API URL',
         format: 'url',
+    },
+    SAKURA_API_KEY: {
+        group: 'wireguard',
+        desc: 'Sakura API key (sk_sakura_...), dibuat di Panel Sakura → API Key',
+        secret: true,
     },
     GOBIZ_STATIC_QRIS: { group: 'qris', desc: 'Static QRIS payload for dynamic QRIS' },
     MP_APIKEY: { group: 'misc', desc: 'cekbank API key', secret: true },
@@ -213,6 +228,7 @@ export const FEATURE_REQUIREMENTS = Object.freeze({
     blog: ['BLOG_API_URL', 'BLOG_API_KEY'],
     cloudApi: ['CLOUD_API_URL', 'CLOUD_ADMIN_TOKEN'],
     irengAdmin: ['IRENG_ADMIN_BASE_URL', 'IRENG_ADMIN_TOKEN'],
+    irengBilling: ['IRENG_BILLING_SECRET'],
 });
 
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;

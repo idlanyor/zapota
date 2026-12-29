@@ -16,7 +16,21 @@ import { handleButtons } from '../../handlers/buttonHandler.js';
 import { checkJoinGroup } from '../../middlewares/auth.js';
 import { handleDeleteServerConfirmation } from '../../middlewares/deleteServer.js';
 import { pendingServerDeletes } from '../../state/pendingServerDeletes.js';
+import { handleOwnerReply } from '../../services/irengBilling.js';
+import { handleWerewolfPollVote } from '../../games/werewolf/service.js';
 import { isSilencedByMode } from '../guards.js';
+
+/** Owner replying "ya" to an IrengCloud payment request confirms that payment. */
+export const billingConfirmation = async (ctx, next) => {
+    if (ctx.isOwner && ctx.m.quoted?.id && (await handleOwnerReply(ctx.m))) return;
+    await next();
+};
+
+/** Taps on a Werewolf voting poll; runs before sessions so another game can't swallow them. */
+export const werewolfPollVote = async ({ sock, m }, next) => {
+    if (m.mtype === 'pollUpdateMessage' && (await handleWerewolfPollVote(sock, m))) return;
+    await next();
+};
 
 /** Non-prefixed replies go to the command that owns the active session. */
 export const routeActiveSession = async (ctx, next) => {

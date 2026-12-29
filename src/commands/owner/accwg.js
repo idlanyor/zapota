@@ -1,7 +1,5 @@
 import QRCode from 'qrcode';
-import { env } from '../../config/env.js';
-
-const SAKURA_URL = env.SAKURA_API_URL || 'https://sakura.irengcloud.com';
+import { approveWgRequest } from '../../services/sakura.js';
 
 export default {
     name: 'accwg',
@@ -17,15 +15,11 @@ export default {
         try {
             await m.reply(`⏳ Memproses konfirmasi WireGuard untuk ID *${reqId}*...`);
 
-            const res = await fetch(`${SAKURA_URL}/api/wg/approve`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: reqId })
-            });
-
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                return m.reply(`❌ Gagal mengkonfirmasi WireGuard: ${data.error || 'Terjadi kesalahan'}`);
+            let data;
+            try {
+                data = await approveWgRequest(reqId);
+            } catch (err) {
+                return m.reply(`❌ Gagal mengkonfirmasi WireGuard: ${err.message}`);
             }
 
             const { name, whatsapp, userJid, ip, config: wgConfig } = data;

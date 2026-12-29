@@ -6,7 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 import { StickerTypes, fitSticker } from '../../lib/stickerFormatter.js';
-import { buildAudioStickerMessage } from '../../lib/audioSticker.js';
+import { buildAudioStickerMessage, sendAudioStickerToChannel } from '../../lib/audioSticker.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_SECONDS = 30;
@@ -178,6 +178,21 @@ export default {
         const zapo = sock.__zapo;
         if (!zapo) return m.reply('Audio sticker hanya didukung di transport zapo.');
 
+        // `.saudio [detik] ch <jid@newsletter | link channel>` posts to a channel (owner only).
+        const chIndex = args.findIndex((a) => /^(ch|channel|saluran)$/i.test(a));
+        let channelJid = null;
+        if (chIndex !== -1) {
+            if (!m.isOwner) return m.reply('Kirim ke channel cuma buat owner.');
+            channelJid = await resolveChannel(sock, args[chIndex + 1]);
+            if (!channelJid) {
+                return m.reply(
+                    'Channel nggak valid. Contoh: *.saudio ch 1203630000000000@newsletter* ' +
+                        'atau *.saudio ch https://whatsapp.com/channel/xxxx*'
+                );
+            }
+            args = args.filter((_, i) => i !== chIndex && i !== chIndex + 1);
+        }
+
         const sources = pickSources(m);
         if (!sources) {
             return m.reply(
@@ -204,8 +219,8 @@ export default {
             const stickerBuffer = await fitSticker(
                 visualBuffer,
                 {
-                    pack: 'MyBot Pack',
-                    author: m.pushName || 'MyBot',
+                    pack: 'Kanata',
+                    author: m.pushName || 'Kanata',
                     type: StickerTypes.CROPPED, // square, centre crop
                     animated: isSourceAnimated,
                     maxSeconds: audioSeconds,
@@ -222,6 +237,22 @@ export default {
             const meta = await sharp(stickerBuffer)
                 .metadata()
                 .catch(() => ({}));
+            if (channelJid) {
+                await sendAudioStickerToChannel(zapo, channelJid, {
+                    stickerBuffer,
+                    audioBuffer: ogg.buffer,
+                    sticker: {
+                        width: meta.width || 512,
+                        height: meta.pageHeight || meta.height || 512,
+                        isAnimated: isAnimatedWebp(stickerBuffer),
+                        isLottie: false,
+                    },
+                    audio: { ptt: true, seconds: ogg.seconds, waveform: ogg.waveform },
+                });
+                await m.react('✅');
+                return m.reply(`Audio sticker dikirim ke channel *${channelJid}*.`);
+            }
+
             const [stickerMedia, audioMedia] = await Promise.all([
                 upload(zapo, stickerBuffer, 'sticker', 'image/webp'),
                 // Same media type as Baileys' prepareWAMessageMedia({ audio, ptt: true }).
@@ -278,4 +309,13 @@ export default {
             await m.reply(`Gagal membuat audio sticker.\n${err.message || ''}`);
         }
     },
+};
+
+const resolveChannel = async (sock, arg) => {
+    if (!arg) return null;
+    if (/^\d+@newsletter$/.test(arg)) return arg;
+    const code = arg.match(/whatsapp\.com\/channel\/([\w-]+)/)?.[1];
+    if (!code) return null;
+    const meta = await sock.newsletterMetadata('invite', code).catch(() => null);
+    return meta?.id || null;
 };

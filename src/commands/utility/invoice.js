@@ -8,11 +8,18 @@ import { env } from '../../config/env.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const fmtDate = (raw) => {
+    if (!raw) return new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    const d = new Date(raw);
+    if (isNaN(d.getTime())) return raw;
+    return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+};
+
 export default {
     name: 'invoice',
     aliases: ['inv', 'bill', 'tagihan'],
     description:
-        'Create a PDF invoice instantly. Usage: .invoice <item> | <price> | <customer_name> | <qty>',
+        'Create a PDF invoice instantly. Usage: .invoice <item> | <price> | <customer> | <qty> | <date> | <from> | <to_address>',
     category: 'Utility',
     execute: async (sock, m, args, text) => {
         if (!text) {
@@ -20,7 +27,7 @@ export default {
                 `*INVOICE GENERATOR*
 
 ` +
-                    `Usage: ${settings.prefix}invoice <item> | <price> | <customer> | <qty>
+                    `Usage: ${settings.prefix}invoice <item> | <price> | <customer> | <qty> | <date> | <from> | <to_address>
 
 ` +
                     `Examples:
@@ -29,15 +36,20 @@ export default {
 ` +
                     `• ${settings.prefix}invoice Server Setup | 150000 | Budi Santoso
 ` +
-                    `• ${settings.prefix}invoice Nasi Goreng | 15000 | Meja 5 | 2`
+                    `• ${settings.prefix}invoice Nasi Goreng | 15000 | Meja 5 | 2
+` +
+                    `• ${settings.prefix}invoice SSD 256GB | 458000 | Roynaldi | 2 | 2023-01-01 | WisesaStore, Jl Raya Karangreja | Sirandu, Purbalingga`
             );
         }
 
-        const parts = text.split('|').map((p) => p.trim());
+        const parts = text.split('|').map((p) => p.trim().replace(/\\n/g, '\n'));
         const itemName = parts[0];
         const price = parseInt(parts[1]?.replace(/[^0-9]/g, '')); // Remove non-numeric
         const customerName = parts[2] || 'Customer';
         const quantity = parseInt(parts[3]) || 1;
+        const invoiceDate = fmtDate(parts[4]);
+        const fromName = parts[5] || 'Antidonasi Creative - Kanata Cloud';
+        const toAddress = parts[6];
 
         if (!itemName || isNaN(price)) {
             return m.reply('❌ Invalid format. Item name and valid price are required.');
@@ -58,15 +70,11 @@ export default {
         }
 
         const invoiceData = {
-            from: 'Antidonasi Creative - Kanata Cloud',
-            to: customerName,
+            from: fromName,
+            to: toAddress ? `${customerName}\n${toAddress}` : customerName,
             logo: logoBase64,
             number: invoiceNumber,
-            date: new Date().toLocaleDateString('en-US', {
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-            }),
+            date: invoiceDate,
             currency: 'IDR',
             items: [
                 {

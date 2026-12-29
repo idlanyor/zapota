@@ -3,6 +3,7 @@
  */
 import { handleAutoAiPrivate } from '../../handlers/messageFlow.js';
 import { isAddressedToBot, stripBotMentions } from '../../lib/botMention.js';
+import { isAiPublic } from '../guards.js';
 
 const handleDsChat = async (...args) => {
     const { handleDsChat: handler } = await import('../../commands/ai/ds.js');
@@ -11,8 +12,14 @@ const handleDsChat = async (...args) => {
 
 /** Non-owners who @-mention or reply to the bot get an answer from the same AI agent as .ai (no owner tools). */
 export const mentionChat = async (ctx, next) => {
-    const { sock, m, isOwner } = ctx;
-    if (m.body && !m.key.fromMe && !isOwner && isAddressedToBot(sock, m).addressed) {
+    const { sock, m, isOwner, botSettings } = ctx;
+    if (
+        m.body &&
+        !m.key.fromMe &&
+        !isOwner &&
+        isAiPublic(botSettings) &&
+        isAddressedToBot(sock, m).addressed
+    ) {
         const prompt = stripBotMentions(sock, m.body);
         if (prompt) {
             await handleDsChat(sock, m, prompt);

@@ -26,4 +26,9 @@ if ($path === '/') {
     return true;
 }
 
+if ($path === '/r' || str_starts_with($path, '/r/')) {
+    require __DIR__ . '/includes/generated-site.php';
+    return true;
+}
+
 return false;

@@ -32,7 +32,8 @@ export const createCallPlayback = (zapo) => {
         if (active !== session || session.ending) return;
         session.ending = true;
         try {
-            await voip.endCall(session.callId);
+            if (session.isGroupCall) await voip.leaveCall(session.callId);
+            else await voip.endCall(session.callId);
         } catch (error) {
             report(error);
         } finally {
@@ -41,13 +42,20 @@ export const createCallPlayback = (zapo) => {
     };
 
     const onIncoming = async (call) => {
-        const { callId, peerJid, callerPn, canAccept, isGroupCall, mediaType } = call;
-        if (active || !pending?.audio || !canAccept || isGroupCall || mediaType !== 'audio') return;
-        if (![peerJid, callerPn].some((jid) => pending.callers.has(callerJid(jid)))) return;
+        const { callId, peerJid, callerPn, canAccept, isGroupCall, groupJid, mediaType } = call;
+        if (active || !pending?.audio || !canAccept || mediaType !== 'audio') return;
+        if (pending.groupJid) {
+            if (!isGroupCall || groupJid !== pending.groupJid) return;
+        } else if (
+            isGroupCall ||
+            ![peerJid, callerPn].some((jid) => pending.callers.has(callerJid(jid)))
+        ) {
+            return;
+        }
 
         const { audio } = pending;
         clearPending();
-        const session = { callId };
+        const session = { callId, isGroupCall };
         active = session;
         session.timer = setTimeout(
             () => void end(session),
@@ -85,15 +93,16 @@ export const createCallPlayback = (zapo) => {
     });
 
     return {
-        async prepare(jids, loadAudio) {
+        async prepare(jids, loadAudio, { groupJid } = {}) {
             const callers = new Set(jids.map(callerJid).filter(Boolean));
-            if (!callers.size) throw new Error('Nomor WhatsApp untuk panggilan tidak ditemukan.');
+            if (!groupJid && !callers.size)
+                throw new Error('Nomor WhatsApp untuk panggilan tidak ditemukan.');
             if (active || (pending && !pending.audio)) {
                 throw new Error('Ada audio yang sedang disiapkan atau diputar. Coba lagi nanti.');
             }
 
             clearPending();
-            const request = { callers };
+            const request = { callers, groupJid };
             pending = request;
             try {
                 const { buffer, title } = await loadAudio();

@@ -7,7 +7,7 @@ const base = createRepo({
     table: 'settings',
     codec: createCodec({
         json: ['disabledCommands', 'cfZones', 'owners'],
-        bool: ['autoStatusRead', 'autoAiPrivate', 'mustJoinGroup', 'smartMode'],
+        bool: ['autoStatusRead', 'autoAiPrivate', 'mustJoinGroup', 'smartMode', 'aiPublic'],
         date: ['createdAt', 'updatedAt'],
     }),
     key: 'settingsId',

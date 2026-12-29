@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import menu from '../src/commands/info/menu.js';
+import menutest from '../src/commands/info/menutest.js';
 import { commands } from '../src/lib/commands.js';
 import { settingsRepo } from '../src/database/repos/settingsRepo.js';
 
@@ -74,13 +75,12 @@ describe('menu command', () => {
         const [chat, content] = sock.relayMessage.mock.calls[0];
         expect(chat).toBe(message.chat);
         const ext = content.extendedTextMessage;
-        expect(ext.text).toContain('*DIREKTORI MENU*');
-        expect(ext.text).toContain('@628123');
+        expect(ext.text).toContain('*✦ ');
+        expect(ext.text).toContain('*Komunitas*\n› `.menu rpg`');
         expect(ext.text).toContain('https://kanata.irengcloud.com');
         expect(ext.matchedText).toBe('https://kanata.irengcloud.com');
         expect(ext.thumbnailDirectPath).toBe('/t');
         expect(ext.contextInfo).toMatchObject({
-            mentionedJid: [message.sender],
             isForwarded: true,
             stanzaId: 'MENU1',
             participant: message.sender,
@@ -97,7 +97,6 @@ describe('menu command', () => {
         const content = sock.sendMessage.mock.calls[0][1];
         expect(content.image).toEqual(expect.any(Buffer));
         expect(content.caption).toContain('`.menu rpg`');
-        expect(content.mentions).toEqual([message.sender]);
     });
 
     test('shows only primary command names in category details', async () => {
@@ -106,10 +105,45 @@ describe('menu command', () => {
         await menu.execute(sock, message, ['rpg']);
 
         const ext = sock.relayMessage.mock.calls[0][1].extendedTextMessage;
-        expect(ext.title).toBe('⚔ MENU RPG');
-        expect(ext.text).toContain('`.profil`');
+        expect(ext.title).toBe('✦ RPG');
+        expect(ext.text).toContain('› `.profil`');
+        expect(ext.text).toContain('Kembali ke `.menu`');
         expect(ext.text).not.toContain('ktp');
         expect(ext.text).not.toContain('status');
         expect(ext.contextInfo.mentionedJid).toBeUndefined();
+    });
+
+    test('sends the three previews in order with the same available categories', async () => {
+        addCommand({ name: 'play', category: 'Downloader', execute: jest.fn() });
+        addCommand({ name: 'listposts', category: 'Blog', execute: jest.fn() });
+        addCommand({ name: 'internal', category: 'Owner', execute: jest.fn() });
+        addCommand({ ...menutest, category: 'Preview' });
+        settingsRepo.get.mockResolvedValue({ disabledCommands: ['internal'] });
+        const sock = zapoSock();
+
+        await menutest.execute(sock, message);
+
+        const previews = sock.relayMessage.mock.calls.map(
+            ([, { extendedTextMessage }]) => extendedTextMessage
+        );
+        expect(previews).toHaveLength(3);
+        expect(previews[0].text).toContain('_1 · Minimal_');
+        expect(previews[1].text).toContain('_2 · Direktori ringkas_');
+        expect(previews[2].text).toContain('_3 · Khas Kanata_');
+        for (const { text, description } of previews) {
+            expect(text).toContain('downloader');
+            expect(text).toContain('rpg');
+            expect(text).not.toContain('preview');
+            expect(text).not.toContain('owner');
+            expect(text).not.toContain('blog');
+            expect(description).toBe('2 kategori');
+        }
+        const mainSock = zapoSock();
+        await menu.execute(mainSock, message, []);
+        const main = mainSock.relayMessage.mock.calls[0][1].extendedTextMessage;
+        expect(main.text).toBe(previews[2].text.replace('\n_3 · Khas Kanata_', ''));
+        await menu.execute(mainSock, message, ['blog']);
+        expect(message.reply).toHaveBeenCalledWith(expect.stringContaining('tidak ditemukan'));
+        expect(mainSock.relayMessage).toHaveBeenCalledTimes(1);
     });
 });

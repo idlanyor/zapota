@@ -5,8 +5,8 @@ import {
     gitStatus,
     gitDiff,
     gitCommit,
-    gitRollback,
 } from '../../services/selfManagementService.js';
+import { requestRollback } from '../../services/ownerAgent.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -32,10 +32,10 @@ export default {
   _Cek git status repository bot_
 • *.lib diff*
   _Lihat diff perubahan kode git_
-• *.lib commit <pesan>*
-  _Commit perubahan bot ke git_
-• *.lib rollback*
-  _Kembalikan source commands ke HEAD terakhir_
+• *.lib commit <file[,file]> <pesan>*
+  _Commit file tertentu ke git_
+• *.lib rollback <file>*
+  _Kembalikan satu file command ke HEAD (perlu confirm)_
 • *.lib logs [baris]*
   _Lihat log aktivitas realtime bot (default 25 baris)_`;
             return m.reply(helpText);
@@ -120,11 +120,11 @@ export default {
 
         // 6. GIT COMMIT
         if (subCmd === 'commit' || subCmd === 'save') {
-            const commitMsg = args.slice(1).join(' ').trim();
-            if (!commitMsg) return m.reply('❌ Masukkan pesan commit. Contoh: `.lib commit update plugin weather`');
+            const commitMsg = args.slice(2).join(' ').trim();
+            if (!commitMsg) return m.reply('❌ Contoh: `.lib commit src/commands/tools/gempa.js tambah command gempa`');
             await m.react('⏳');
             try {
-                const res = await gitCommit(commitMsg);
+                const res = await gitCommit(commitMsg, target);
                 await m.react('✅');
                 return m.reply(`✅ *Git Commit Berhasil*\nPesan: _"${commitMsg}"_\n\n\`\`\`\n${res}\n\`\`\``);
             } catch (err) {
@@ -135,13 +135,9 @@ export default {
 
         // 7. GIT ROLLBACK
         if (subCmd === 'rollback' || subCmd === 'revert') {
-            await m.react('⏳');
             try {
-                const res = await gitRollback();
-                await m.react('✅');
-                return m.reply(`✅ *Rollback Selesai*\n${res}`);
+                return m.reply(await requestRollback(m, target));
             } catch (err) {
-                await m.react('❌');
                 return m.reply(`❌ Gagal rollback: ${err.message}`);
             }
         }

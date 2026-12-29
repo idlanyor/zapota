@@ -171,8 +171,8 @@ export default {
                 );
             } else {
                 const sticker = await new Sticker(result, {
-                    pack: 'MyBot Pack',
-                    author: m.pushName || 'MyBot',
+                    pack: 'Kanata',
+                    author: m.pushName || 'Kanata',
                     type: StickerTypes.FULL,
                     quality: 80,
                 }).toBuffer();

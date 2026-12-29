@@ -12,6 +12,8 @@ const base = createRepo({
             'restrict',
             'antilink',
             'antitoxic',
+            'antimedia',
+            'antiviewonce',
             'welcome',
             'left',
             'antidelete',

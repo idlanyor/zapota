@@ -4,8 +4,10 @@
  * the behavior contract.
  */
 import { compose } from './compose.js';
-import { dedupe, loadMessage, buildContext } from './steps/intake.js';
+import { dedupe, loadMessage, commandPollVote, buildContext } from './steps/intake.js';
 import {
+    billingConfirmation,
+    werewolfPollVote,
     routeActiveSession,
     pendingDeleteConfirmation,
     groupModeration,
@@ -25,9 +27,12 @@ export const steps = [
     dedupe,
     loadMessage,
     subBotGate,
+    commandPollVote,
     buildContext,
     modeGate,
     // interceptors
+    billingConfirmation,
+    werewolfPollVote,
     routeActiveSession,
     pendingDeleteConfirmation,
     groupModeration,

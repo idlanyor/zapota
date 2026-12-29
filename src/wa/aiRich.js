@@ -205,7 +205,7 @@ export const sendAiRichReply = async (sock, m, markdown) => {
             console.error('AI rich reply failed, sending plain text:', err.message);
         }
     }
-    return sock.sendMessage(m.chat, { text: fallbackText(markdown) }, { quoted: m });
+    return sock.sendMessage(m.chat, { text: fallbackText(markdown) }, m.key ? { quoted: m } : {});
 };
 
 /**

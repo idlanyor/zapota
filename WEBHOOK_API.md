@@ -1,9 +1,32 @@
-# Webhook API
+# Panduan penggunaan Zapota Webhook API
 
-Webhook API menyediakan akses HTTP untuk mengirim pesan WhatsApp, mengelola data
-keuangan, sesi jadibot, pengguna, pengaturan bot, dan Cloudflare.
+Zapota adalah API HTTP untuk mengirim pesan WhatsApp melalui bot Kanata,
+mengintegrasikan pembayaran, dan mengelola data keuangan atau sesi jadibot.
+Gunakan `https://zapota.irengcloud.com` sebagai base URL. Jika dibuka langsung
+di browser tanpa token, alamat utama mengembalikan `401 Unauthorized`.
+Daftar endpoint dan persyaratan aksesnya tersedia di [dokumentasi online](https://zapota.irengcloud.com/docs).
 
-## Menjalankan API
+## Mulai menggunakan API
+
+1. Cek [status API](https://zapota.irengcloud.com/health). Respons `200` dengan
+   `"ok": true` menunjukkan server HTTP merespons.
+2. Minta Bearer token kepada pengelola Zapota. Simpan token di environment
+   aplikasi backend sebagai `ZAPOTA_TOKEN` untuk menjalankan contoh berikut.
+3. Ganti nomor contoh dengan nomor WhatsApp pengujian Anda dalam format
+   internasional. Untuk Indonesia, gunakan kode negara `62` di depan nomor.
+
+```bash
+curl -sS -i https://zapota.irengcloud.com/api/webhook/send-text \
+  -H "Authorization: Bearer ${ZAPOTA_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"to":"628123456789","text":"Halo dari Zapota"}'
+```
+
+Respons `200` dengan `ok: true` menunjukkan operasi pengiriman berhasil di sisi
+API. Simpan `data.messageId` jika tersedia untuk mencocokkan pesan dengan log
+aplikasi. Jika mendapat error, lihat [format respons dan error](#format-respons-dan-error).
+
+## Menjalankan API secara lokal
 
 API dimulai bersama bot melalui `npm start`, `npm run dev`, atau `npm run pm2`.
 Server hanya dimulai jika `BOT_WEBHOOK_TOKEN` telah diisi.
@@ -20,11 +43,11 @@ BOT_WEBHOOK_ALLOWLIST=127.0.0.1,10.0.0.12
 | `BOT_WEBHOOK_PORT`      | Tidak | `8787`   | Port HTTP dan Socket.IO.                                                 |
 | `BOT_WEBHOOK_ALLOWLIST` | Tidak | semua IP | Daftar IP sumber yang dipisahkan koma.                                   |
 
-Contoh berikut memakai base URL `http://localhost:8787`.
+Contoh dengan base URL `http://localhost:8787` ditujukan untuk pengujian lokal.
 
 ## Autentikasi dan batasan
 
-Semua endpoint selain `GET /health` memerlukan header:
+Endpoint bertanda **Bearer token** atau **owner-only** memerlukan header berikut.
 
 ```http
 Authorization: Bearer YOUR_WEBHOOK_TOKEN
@@ -32,13 +55,13 @@ Authorization: Bearer YOUR_WEBHOOK_TOKEN
 
 - Rate limit: 60 request per menit untuk setiap kombinasi IP dan token. Penyimpanan
   rate limit berada di memori dan direset ketika proses dimulai ulang.
-- Ukuran body maksimum: 1 MB. Body yang melebihi batas menghasilkan `400`.
+- Ukuran body JSON maksimum 1 MiB, termasuk field, kutip, dan isi Base64.
 - Body request harus berupa JSON valid.
 - Jika allowlist diisi, IP diperiksa sebelum token. Nilai pertama pada
   `X-Forwarded-For` digunakan sebagai IP klien; pastikan header ini hanya dapat
   ditulis oleh reverse proxy tepercaya.
-- Endpoint bertanda **owner-only** juga memerlukan `userId` milik owner. Bearer
-  token tetap wajib.
+- Endpoint bertanda **owner-only** juga memerlukan `userId` milik owner.
+  Kirim melalui query string untuk `GET` atau melalui body JSON untuk metode lain.
 
 Contoh request:
 
@@ -53,10 +76,15 @@ curl -X POST http://localhost:8787/api/webhook/send-text \
 
 | Method                  | Path                            | Akses        |
 | ----------------------- | ------------------------------- | ------------ |
+| `GET`                   | `/docs`                         | Publik       |
 | `GET`                   | `/health`                       | Publik       |
+| `POST`                  | `/api/webhook/payment/callback` | Publik       |
 | `POST`                  | `/api/webhook/auth/login`       | Bearer token |
 | `POST`                  | `/api/webhook/send-text`        | Bearer token |
 | `POST`                  | `/api/webhook/send-document`    | Bearer token |
+| `POST`                  | `/api/webhook/send-image`       | Bearer token |
+| `POST`                  | `/api/webhook/qris/generate`    | Bearer token |
+| `POST`                  | `/api/webhook/billing/payment-request` | Bearer token |
 | `GET`                   | `/api/webhook/finance/report`   | Bearer token |
 | `POST`                  | `/api/webhook/finance/catat`    | Bearer token |
 | `POST`                  | `/api/webhook/finance/update`   | Bearer token |
@@ -120,7 +148,9 @@ API menghasilkan `503` jika socket bot belum tersedia.
 | `caption`  | string | Tidak | string kosong     |
 
 `data` dapat berupa Base64 mentah atau data URL, misalnya
-`data:application/pdf;base64,...`.
+`data:application/pdf;base64,...`. Gunakan `mimetype` dan `fileName` yang sesuai
+dengan format berkas. Ukuran berkas mentah perlu di bawah sekitar 768 KiB karena
+Base64 menambah ukuran dan batas 1 MiB berlaku untuk keseluruhan body JSON.
 
 Respons sukses kedua endpoint:
 
@@ -133,6 +163,11 @@ Respons sukses kedua endpoint:
     }
 }
 ```
+
+### Kirim pratinjau gambar
+
+`POST /api/webhook/send-image` menerima `to`, `url` gambar HTTP atau HTTPS, dan
+`caption` opsional. Endpoint mengirim pesan dengan gambar sebagai pratinjau tautan.
 
 ## GoBiz / QRIS Dinamis
 
@@ -205,6 +240,15 @@ curl -X POST http://localhost:8787/api/webhook/payment/callback \
     "customer_phone": "628123456789"
   }'
 ```
+
+### Tagihan billing IrengCloud
+
+`POST /api/webhook/billing/payment-request` dipakai backend IrengCloud untuk
+mengirim permintaan pembayaran QRIS. Field wajibnya adalah `reference`,
+`external_id`, `amount`, `base_amount`, dan `unique_code`. Nominal Rupiah
+`amount` dan `base_amount` harus berupa bilangan bulat positif, dengan
+`amount = base_amount + unique_code`. `description`, `customer`, dan `type`
+bersifat opsional. Respons sukses memuat `data.messageId` dan `data.reused`.
 
 ## Finance
 
@@ -350,12 +394,12 @@ Respons error:
 { "ok": false, "error": "Pesan error" }
 ```
 
-| Status | Arti                                                         |
-| ------ | ------------------------------------------------------------ |
-| `400`  | Parameter kurang, JSON tidak valid, atau body melebihi 1 MB. |
-| `401`  | Bearer token/credential login tidak valid.                   |
-| `403`  | IP tidak diizinkan atau pengguna bukan owner.                |
-| `404`  | Route tidak ditemukan.                                       |
-| `429`  | Rate limit terlampaui.                                       |
-| `500`  | Error internal atau kegagalan service eksternal.             |
-| `503`  | Socket WhatsApp tidak tersedia saat mengirim pesan.          |
+| Status | Yang perlu diperiksa |
+| ------ | -------------------- |
+| `400`  | Periksa field wajib dan format JSON. Jika koneksi terputus saat mengirim berkas, cek batas ukuran body 1 MiB. |
+| `401`  | Periksa header `Authorization` dan Bearer token. Untuk login, periksa juga nomor dan kata sandi. |
+| `403`  | Konfirmasi izin IP sumber atau `userId` owner dengan pengelola Zapota. |
+| `404`  | Cocokkan metode HTTP dan path dengan daftar endpoint. |
+| `429`  | Kurangi laju request dan coba lagi setelah jeda. |
+| `500`  | Periksa detail pada field `error`. Jika berulang, hubungi pengelola Zapota. |
+| `503`  | Minta pengelola memastikan koneksi bot ke WhatsApp tersedia. |

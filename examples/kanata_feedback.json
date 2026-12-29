@@ -1,0 +1,41 @@
+{
+    "version": "7.1",
+    "screens": [
+        {
+            "id": "FEEDBACK",
+            "title": "Demo Kanata",
+            "terminal": true,
+            "success": true,
+            "layout": {
+                "type": "SingleColumnLayout",
+                "children": [
+                    {
+                        "type": "Form",
+                        "name": "feedback",
+                        "children": [
+                            {
+                                "type": "RadioButtonsGroup",
+                                "name": "rating",
+                                "label": "Bagaimana tampilan tombolnya?",
+                                "required": true,
+                                "data-source": [
+                                    { "id": "good", "title": "Jelas" },
+                                    { "id": "small", "title": "Terlalu kecil" },
+                                    { "id": "other", "title": "Perlu diperbaiki" }
+                                ]
+                            },
+                            {
+                                "type": "Footer",
+                                "label": "Kirim penilaian",
+                                "on-click-action": {
+                                    "name": "complete",
+                                    "payload": { "rating": "${form.rating}" }
+                                }
+                            }
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

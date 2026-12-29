@@ -81,8 +81,8 @@ export default {
             }
 
             const stickerBuffer = await fitSticker(buffer, {
-                pack: 'MyBot Pack',
-                author: m.pushName || 'MyBot',
+                pack: 'Kanata',
+                author: m.pushName || 'Kanata',
                 type: StickerTypes.FULL,
                 categories: ['', ''],
                 id: m.id,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { FACTIONS, PHASES, ROLES } from '../constants.js';
 import { newNightActions } from '../engine.js';
 import { WerewolfGameManager } from '../manager.js';
@@ -313,6 +314,54 @@ describe('Werewolf service', () => {
         expect(sock.sent.some((message) => message.content.text.includes('VOTING SERI'))).toBe(
             true
         );
+    });
+
+    test('voting lewat poll mencatat, mengganti, membatalkan, lalu mengeksekusi', async () => {
+        const sock = { ...fakeSocket(), transport: 'zapo' };
+        const game = buildManagedGame(manager, groupJid, 5, sock);
+        game.players[0].role = ROLES.WEREWOLF;
+        game.players[0].faction = FACTIONS.WEREWOLF;
+        game.players[4].alive = false;
+        await service.beginVoting(game);
+
+        const { poll } = sock.sent.at(-1).content;
+        expect(poll.values).toEqual(['1. Player 1', '2. Player 2', '3. Player 3', '4. Player 4']);
+        const vote = (number, option, id = game.votePoll.id) =>
+            service.handlePollVote(sock, {
+                ...groupMessage(number, groupJid, ''),
+                message: {
+                    pollUpdateMessage: {
+                        pollCreationMessageKey: { id },
+                        vote: {
+                            selectedOptions: option
+                                ? [createHash('sha256').update(option).digest()]
+                                : [],
+                        },
+                    },
+                },
+            });
+
+        expect(await vote(1, '2. Player 2', 'OTHER')).toBe(false);
+        await vote(5, '2. Player 2'); // sudah mati
+        await vote(9, '2. Player 2'); // bukan pemain
+        expect(game.votes.size).toBe(0);
+
+        await vote(1, '3. Player 3');
+        await vote(1, '2. Player 2');
+        expect(game.votes.get(jid(1))).toBe(jid(2));
+        await vote(1, null);
+        expect(game.votes.size).toBe(0);
+
+        for (const number of [1, 2, 3, 4]) await vote(number, '2. Player 2');
+        expect(game.players[1]).toMatchObject({ alive: false, deathCause: 'VOTE' });
+    });
+
+    test('voting tanpa poll jika pemain hidup lebih dari 12', async () => {
+        const sock = { ...fakeSocket(), transport: 'zapo' };
+        const game = buildManagedGame(manager, groupJid, 13, sock);
+        await service.beginVoting(game);
+        expect(sock.sent.some((message) => message.content.poll)).toBe(false);
+        expect(game.phase).toBe(PHASES.VOTING);
     });
 
     test('Hunter yang dieksekusi masuk fase tembakan terakhir', async () => {

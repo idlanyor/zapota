@@ -1,6 +1,4 @@
-import { env } from '../../config/env.js';
-
-const SAKURA_URL = env.SAKURA_API_URL || 'https://sakura.irengcloud.com';
+import { rejectWgRequest } from '../../services/sakura.js';
 
 export default {
     name: 'rejectwg',
@@ -14,15 +12,11 @@ export default {
         }
 
         try {
-            const res = await fetch(`${SAKURA_URL}/api/wg/reject`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ id: reqId })
-            });
-
-            const data = await res.json();
-            if (!res.ok || !data.ok) {
-                return m.reply(`❌ Gagal menolak permintaan: ${data.error || 'Terjadi kesalahan'}`);
+            let data;
+            try {
+                data = await rejectWgRequest(reqId);
+            } catch (err) {
+                return m.reply(`❌ Gagal menolak permintaan: ${err.message}`);
             }
 
             const { name, whatsapp } = data;
