@@ -56,18 +56,9 @@ export default {
                 `3. Masukkan PIN Anda.\n\n` +
                 `_⚡ Simulasi Webhook GoBiz: Begitu event settlement masuk untuk Order ID ini, bot akan langsung mengirimkan notifikasi lunas ke chat ini!_`;
 
-            // Unduh gambar QR buffer untuk dikirimkan langsung
-            const imageResponse = await fetch(invoice.qrImageUrl, {
-                signal: AbortSignal.timeout(10_000),
-            });
+            // Render QR lokal (qrcode), tanpa API pihak ketiga
+            const imageBuffer = await qrisService.getQrBuffer(invoice.qrisString, 400);
 
-            if (!imageResponse.ok) {
-                throw new Error(`Failed to fetch QR image: HTTP ${imageResponse.status}`);
-            }
-
-            const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
-
-            // Kirim gambar QRIS ke chat WhatsApp
             await sock.sendMessage(
                 m.chat,
                 {

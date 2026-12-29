@@ -311,6 +311,21 @@ const scheduleCacheCleanup = () => {
     );
 };
 
+const scheduleDailySummary = (sock) => {
+    cron.schedule(
+        '0 0 * * *',
+        async () => {
+            try {
+                const { postDailySummary } = await import('../services/groupSummary.js');
+                await postDailySummary(sock);
+            } catch (err) {
+                logger.error(`[SYSTEM] Daily group summary failed: ${err.message}`);
+            }
+        },
+        { timezone: 'Asia/Jakarta' }
+    );
+};
+
 let recurringTasksRegistered = false;
 
 /**
@@ -324,4 +339,5 @@ export const registerRecurringTasks = (sock) => {
     // scheduleAutoSuspend(sock); // Dimatikan sementara karena menyebabkan error 404
     scheduleExpiryReminder(sock);
     scheduleCacheCleanup();
+    scheduleDailySummary(sock);
 };

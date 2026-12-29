@@ -31,13 +31,16 @@ export default {
             // Set viewport to a reasonable desktop size
             await page.setViewport({ width: 1280, height: 720 });
 
-            // Go to URL and wait for network to be idle
-            await page.goto(url, { waitUntil: 'networkidle0', timeout: 60000 });
+            try {
+                await page.goto(url, { waitUntil: 'load', timeout: 30000 });
+            } catch (error) {
+                // Slow ads can hold back "load"; send what has rendered, unless nothing has.
+                if (error.name !== 'TimeoutError' || page.url() === 'about:blank') throw error;
+            }
 
             const screenshot = await page.screenshot({
                 type: 'png',
                 fullPage: false,
-                omitBackground: true,
             });
             const screenshotBuffer = Buffer.from(screenshot);
 

@@ -3,13 +3,15 @@ import { getGroup, saveGroup } from '../../services/settingsService.js';
 export default {
     name: 'settings',
     aliases: ['setopt', 'option'],
-    description: 'Atur opsi fitur grup (Antilink, Antitoxic, dll)',
+    description: 'Atur opsi fitur grup (Antilink, Antitoxic, Antimedia, Antiviewonce, dll)',
     category: 'Group',
     guards: ['admin'],
     execute: async (sock, m, args, text) => {
         const options = [
             'antilink',
             'antitoxic',
+            'antimedia',
+            'antiviewonce',
             'welcome',
             'left',
             'mute',

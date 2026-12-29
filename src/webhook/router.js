@@ -12,7 +12,7 @@
  * @property {boolean} [public]           skip allowlist/token/rate limit
  * @property {string} [ownerOnly]         feature name; requires `userId` (query for GET,
  *                                        body otherwise) to be a bot owner
- * @property {(ctx: RouteContext) => Promise<{ status: number, body: any }>} handler
+ * @property {(ctx: RouteContext) => Promise<{ status: number, body: any, contentType?: string }>} handler
  */
 
 /** @param {Route[]} routes */

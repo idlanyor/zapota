@@ -3,11 +3,14 @@ import { EventEmitter } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createSqliteStore } from '@zapo-js/store-sqlite';
-import { createNoopLogger, createStore, unwrapMessage, WaClient } from 'zapo-js';
+import { createNoopLogger, createStore, proto, unwrapMessage, WaClient } from 'zapo-js';
 import { attachGroupMetadataPatch } from '../lib/groupMetadataPatch.js';
+import { installChatThemeHelper, ThemeError } from '../lib/group-theme.js';
 import { attachGroupStatusCompat } from '../lib/groupStatusCompat.js';
 import { attachListMessageCompat } from '../lib/listMessageCompat.js';
 import { createCallPlayback } from './callPlayback.js';
+import { jidNormalizedUser } from './helpers.js';
+import { zapoGroupThemePlugin } from './zapoGroupTheme.js';
 
 const PROVIDERS = {
     auth: 'sqlite',
@@ -88,6 +91,7 @@ const zapoContent = async (content) => {
             name: content.poll.name,
             options: content.poll.values || content.poll.options || [],
             selectableCount: content.poll.selectableCount,
+            hideParticipantName: content.poll.hideParticipantName,
         };
     }
 
@@ -236,9 +240,23 @@ export const createZapoFacade = ({
     let reconnectAttempt = 0;
     let reconnectTask;
 
+    const themeTransport = () => {
+        if (!zapo.groupTheme) {
+            throw new ThemeError(
+                'CONNECTION',
+                'Transport tema Zapo belum tersedia. Coba setelah bot tersambung kembali.'
+            );
+        }
+        return zapo.groupTheme;
+    };
+
     const facade = {
         ev,
         transport: 'zapo',
+        assertChatThemeSupport: () => themeTransport().assertConnected(),
+        publishChatTheme: (jid, payload, metadata, options) =>
+            themeTransport().publish(jid, payload, metadata, options),
+        refreshMediaConn: (force) => themeTransport().refreshMediaConn(force),
         authState: { creds: { registered: zapo.getState().registered } },
         user: {},
         message: {
@@ -325,6 +343,30 @@ export const createZapoFacade = ({
             presenceSubscriptions.add(jid);
         },
         getName: (jid) => names.get(jid) || jid?.split('@')[0] || '',
+        /** Stored messages of a chat since `sinceMs`, oldest first (at most the newest `limit`). */
+        chatHistory: async (jid, { sinceMs, limit }) => {
+            const { messages, contacts } = store.session(sessionId);
+            const records = (await messages.listByThread(jid, limit)).filter(
+                (r) => r.messageBytes && r.timestampMs >= sinceMs
+            );
+            const senderOf = (r) => jidNormalizedUser(r.participantJid || r.senderJid);
+            const senderNames = new Map();
+            for (const sender of new Set(records.map(senderOf))) {
+                const contact = sender && (await contacts.getByJid(sender));
+                senderNames.set(
+                    sender,
+                    contact?.displayName || contact?.pushName || names.get(sender) || ''
+                );
+            }
+            return records.reverse().map((r) => ({
+                id: r.id,
+                fromMe: r.fromMe,
+                sender: senderOf(r),
+                name: senderNames.get(senderOf(r)),
+                timestampMs: r.timestampMs,
+                message: unwrapMessage(proto.Message.decode(r.messageBytes)),
+            }));
+        },
         newsletterMetadata: async (type, key) => {
             if (type !== 'invite' && type !== 'jid')
                 throw new TypeError(`Unsupported newsletter metadata type: ${type}`);
@@ -439,7 +481,24 @@ export const createZapoFacade = ({
     zapo.on('auth_paired', refreshUser);
     zapo.on('message', (event) => {
         const sender = event.key.participant || event.key.remoteJid;
-        if (sender && event.pushName?.trim()) names.set(sender, event.pushName.trim());
+        const pushName = event.pushName?.trim();
+        if (sender && pushName && names.get(sender) !== pushName) {
+            names.set(sender, pushName);
+            // zapo doesn't keep push names of group members; chatHistory needs them after a restart.
+            if (sender.endsWith('@lid')) {
+                store
+                    .session(sessionId)
+                    .contacts.upsert({
+                        jid: jidNormalizedUser(sender),
+                        pushName,
+                        lastUpdatedMs: Date.now(),
+                    })
+                    .catch((err) => console.error('Saving push name failed:', err.message));
+            }
+        }
+        // Votes come again, decrypted, as `message_addon` with the same id; letting the
+        // encrypted copy through makes the pipeline drop the readable one as a duplicate.
+        if (unwrapMessage(event.message || {}).pollUpdateMessage) return;
         ev.emit('messages.upsert', { messages: [baileysMessage(event)], type: 'notify' });
     });
     zapo.on('message_protocol', (event) => {
@@ -554,6 +613,7 @@ export const createZapoFacade = ({
     attachGroupStatusCompat(facade);
     attachListMessageCompat(facade);
     attachGroupMetadataPatch(facade);
+    installChatThemeHelper(facade);
     return facade;
 };
 
@@ -592,7 +652,7 @@ export const createZapoAdapter = async ({
     if (storePath !== ':memory:')
         await mkdir(path.dirname(path.resolve(storePath)), { recursive: true });
 
-    const plugins = [];
+    const plugins = [zapoGroupThemePlugin()];
     if (playCall) {
         const { voipPlugin } = await import('@zapo-js/voip');
         // RED disables voice DTX, which can suppress sustained tones in file playback.
@@ -630,7 +690,6 @@ export const createZapoAdapter = async ({
         reconnectBaseMs,
         reconnectMaxMs,
     });
-
     if (playCall) client.callPlayback = createCallPlayback(zapo);
 
     if (pairingNumber) {

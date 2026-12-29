@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nama Kamu — Portofolio</title>
+<style>
+  :root { --bg:#0e1116; --fg:#e6e9ef; --mut:#8b95a5; --acc:#4f9cf9; --card:#161b23; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:64px 24px; }
+  header { display:flex; gap:24px; align-items:center; flex-wrap:wrap; }
+  .avatar { width:88px; height:88px; border-radius:50%; background:linear-gradient(135deg,var(--acc),#9b5cf6);
+            flex:0 0 auto; }
+  h1 { margin:0 0 4px; font-size:2rem; letter-spacing:-.02em; }
+  .tag { color:var(--mut); }
+  h2 { margin:56px 0 16px; font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; color:var(--mut); }
+  .skills { display:flex; flex-wrap:wrap; gap:8px; padding:0; list-style:none; }
+  .skills li { background:var(--card); border:1px solid #232a35; padding:6px 12px; border-radius:999px; font-size:.85rem; }
+  .grid { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .card { background:var(--card); border:1px solid #232a35; border-radius:12px; padding:20px;
+          transition:border-color .2s, transform .2s; }
+  .card:hover { border-color:var(--acc); transform:translateY(-2px); }
+  .card h3 { margin:0 0 8px; font-size:1rem; }
+  .card p { margin:0 0 12px; color:var(--mut); font-size:.9rem; }
+  a { color:var(--acc); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  footer { margin-top:64px; padding-top:24px; border-top:1px solid #232a35; color:var(--mut); font-size:.85rem; }
+  .links { display:flex; gap:16px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="avatar"></div>
+    <div>
+      <h1>Nama Kamu</h1>
+      <div class="tag">Full-stack Developer · Jakarta</div>
+    </div>
+  </header>
+
+  <h2>Tentang</h2>
+  <p>Bangun aplikasi web yang cepat dan rapi. Fokus Node.js, TypeScript, dan PostgreSQL.
+     Suka hal simpel yang jalan, bukan arsitektur yang cuma bagus di diagram.</p>
+
+  <h2>Skill</h2>
+  <ul class="skills">
+    <li>JavaScript</li><li>TypeScript</li><li>Node.js</li><li>React</li>
+    <li>PostgreSQL</li><li>Docker</li><li>Linux</li><li>Git</li>
+  </ul>
+
+  <h2>Proyek</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Bot WhatsApp</h3>
+      <p>Bot multiplayer dengan game, RPG, dan panel hosting. Ribuan pengguna aktif.</p>
+      <a href="#">Lihat kode →</a>
+    </div>
+    <div class="card">
+      <h3>Dashboard Billing</h3>
+      <p>Otomasi invoice, QRIS, dan renewal. Potong kerja manual 90%.</p>
+      <a href="#">Lihat demo →</a>
+    </div>
+    <div class="card">
+      <h3>API Gateway</h3>
+      <p>Proxy multi-provider dengan rate limit, cache, dan fallback otomatis.</p>
+      <a href="#">Lihat kode →</a>
+    </div>
+  </div>
+
+  <h2>Kontak</h2>
+  <div class="links">
+    <a href="mailto:kamu@example.com">Email</a>
+    <a href="https://github.com/username">GitHub</a>
+    <a href="https://linkedin.com/in/username">LinkedIn</a>
+  </div>
+
+  <footer>© 2026 Nama Kamu. Dibuat pakai HTML satu file.</footer>
+</main>
+</body>
+</html>

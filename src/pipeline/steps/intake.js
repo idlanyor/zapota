@@ -6,6 +6,7 @@ import NodeCache from 'node-cache';
 import { serialize } from '../../utils/serialize.js';
 import logger from '../../utils/logger.js';
 import { getPrefixes } from '../../config/settings.js';
+import { commandFromVote } from '../../lib/commandPoll.js';
 import { saveMessage } from '../../lib/msgStore.js';
 import { CACHE_TTL, CACHE_CHECK_PERIOD } from '../../constants/config.js';
 import { getCachedSettings, getGroupSettings } from '../../handlers/messageFlow.js';
@@ -63,6 +64,23 @@ export const loadMessage = async (ctx, next) => {
     if (m.chat?.endsWith('@newsletter')) return;
 
     ctx.m = m;
+    await next();
+};
+
+/**
+ * A tap on a command poll becomes that command, typed by the voter. It runs before
+ * buildContext so the usual owner/admin guards decide, whoever tapped.
+ */
+export const commandPollVote = async (ctx, next) => {
+    const { sock, m } = ctx;
+    const command =
+        m.mtype === 'pollUpdateMessage' && commandFromVote(m.message.pollUpdateMessage, m.sender);
+    if (command) {
+        m.body = command;
+        ctx.fromPoll = true;
+        // A vote can't be quoted.
+        m.reply = (text, options = {}) => sock.sendMessage(m.chat, { text, ...options });
+    }
     await next();
 };
 

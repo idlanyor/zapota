@@ -1,4 +1,5 @@
 import logger from '../utils/logger.js';
+import { blockPrivateRequests } from './privateNetwork.js';
 
 let _puppeteer;
 const getPuppeteer = async () => {
@@ -80,6 +81,7 @@ export const createPage = async () => {
     const browser = await getBrowser();
     const page = await browser.newPage();
     pageCounter++;
+    await blockPrivateRequests(page);
     return page;
 };
 

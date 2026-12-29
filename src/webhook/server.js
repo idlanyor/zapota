@@ -18,6 +18,7 @@ import {
     validateToken,
     createRateLimiter,
 } from './http.js';
+import { renderDocs } from './docs.js';
 import { createRouter } from './router.js';
 import { isOwner } from './owner.js';
 import health from './routes/health.js';
@@ -30,10 +31,19 @@ import messaging from './routes/messaging.js';
 import qris from './routes/qris.js';
 import finance from './routes/finance.js';
 import jadibot from './routes/jadibot.js';
+import billing from './routes/billing.js';
 
 const DEFAULT_PORT = 8787;
 
+const docs = {
+    method: 'GET',
+    path: '/docs',
+    public: true,
+    handler: async () => ({ status: 200, body: docsHtml, contentType: 'text/html; charset=utf-8' }),
+};
+
 export const router = createRouter([
+    docs,
     ...health,
     ...payment,
     ...auth,
@@ -44,7 +54,9 @@ export const router = createRouter([
     ...qris,
     ...finance,
     ...jadibot,
+    ...billing,
 ]);
+const docsHtml = renderDocs(router.routes);
 
 /** Build the request handler (exported for tests). */
 export const createRequestHandler = ({ getSocket, token, allowList = [] }) => {
@@ -95,7 +107,14 @@ export const createRequestHandler = ({ getSocket, token, allowList = [] }) => {
                     });
                 }
             }
-            const { status, body } = await route.handler(ctx);
+            const { status, body, contentType } = await route.handler(ctx);
+            if (contentType) {
+                res.writeHead(status, {
+                    'Content-Type': contentType,
+                    'X-Content-Type-Options': 'nosniff',
+                });
+                return res.end(body);
+            }
             return sendJson(res, status, body);
         } catch (err) {
             logger.error(`Webhook API error: ${method} ${pathname}: ${err.message}`, 'WEBHOOK');

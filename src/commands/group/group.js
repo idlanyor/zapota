@@ -1,4 +1,4 @@
-import logger from '../../utils/logger.js';
+import { sendCommandPoll } from '../../lib/commandPoll.js';
 
 export default {
     name: 'group',
@@ -6,7 +6,13 @@ export default {
     category: 'Group',
     guards: ['admin', 'botAdmin'],
     execute: async (sock, m, args, text) => {
-        if (!args[0]) return m.reply('Usage: !group open | close');
+        if (!args[0]) {
+            const sent = await sendCommandPoll(sock, m, 'Buka atau tutup grup? (khusus admin)', {
+                'Buka grup': 'group open',
+                'Tutup grup': 'group close',
+            });
+            return sent || m.reply('Usage: !group open | close');
+        }
 
         if (args[0] === 'open') {
             await sock.groupSettingUpdate(m.chat, 'not_announcement');

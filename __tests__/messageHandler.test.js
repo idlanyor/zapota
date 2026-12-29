@@ -9,6 +9,7 @@
  * Real modules kept: serialize, command registry, auth/group middlewares.
  * Mocked: messageFlow side-effects (DB, AI, AFK), AI chat, logger, msgStore.
  */
+import { createHash } from 'node:crypto';
 import { jest } from '@jest/globals';
 
 const OWNER = '628111@s.whatsapp.net';
@@ -46,6 +47,7 @@ jest.unstable_mockModule('../src/middlewares/deleteServer.js', () => ({
 }));
 jest.unstable_mockModule('../src/games/werewolf/service.js', () => ({
     recordWerewolfPrivateContact: jest.fn(),
+    handleWerewolfPollVote: jest.fn(),
 }));
 jest.unstable_mockModule('../src/lib/msgStore.js', () => ({
     saveMessage: jest.fn(),
@@ -55,6 +57,7 @@ jest.unstable_mockModule('../src/utils/logger.js', () => ({ default: logger }));
 
 const { messageHandler } = await import('../src/handlers/messageHandler.js');
 const { commands } = await import('../src/lib/commands.js');
+const { sendCommandPoll } = await import('../src/lib/commandPoll.js');
 const { sessionManager } = await import('../src/utils/session.js');
 const { pendingServerDeletes } = await import('../src/state/pendingServerDeletes.js');
 
@@ -96,7 +99,7 @@ const sentTexts = (sock) => sock.sendMessage.mock.calls.map(([, c]) => c?.text).
 beforeEach(() => {
     jest.clearAllMocks();
     commands.clear();
-    flow.getCachedSettings.mockResolvedValue({ mode: 'public', owners: [] });
+    flow.getCachedSettings.mockResolvedValue({ mode: 'public', owners: [], aiPublic: true });
     flow.getGroupSettings.mockResolvedValue({});
     flow.handlePreProcessing.mockResolvedValue(false);
     flow.handleOwnerAgentTrigger.mockResolvedValue(false);
@@ -169,6 +172,27 @@ describe('messageHandler: command routing', () => {
         await first;
 
         expect(cmd.execute).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('messageHandler: command errors', () => {
+    test('a chat that refuses messages does not cause an unhandled rejection', async () => {
+        const cmd = addCommand({
+            name: 'boom',
+            execute: jest.fn().mockRejectedValue(new Error('negative publish ack error=420')),
+        });
+        const sock = makeSock();
+        sock.sendMessage.mockRejectedValue(new Error('negative publish ack error=420'));
+        const unhandled = jest.fn();
+        process.on('unhandledRejection', unhandled);
+        try {
+            await messageHandler(sock, raw({ text: '.boom', chat: groupJid() }));
+            await new Promise((resolve) => setImmediate(resolve));
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+        expect(cmd.execute).toHaveBeenCalledTimes(1);
+        expect(unhandled).not.toHaveBeenCalled();
     });
 });
 
@@ -259,7 +283,10 @@ describe('messageHandler: permissions and modes', () => {
 
         test('self: group moderation still runs for non-owners', async () => {
             flow.getCachedSettings.mockResolvedValue({ mode: 'self', owners: [] });
-            await messageHandler(makeSock(), raw({ chat: groupJid(), text: 'chat.whatsapp.com/x' }));
+            await messageHandler(
+                makeSock(),
+                raw({ chat: groupJid(), text: 'chat.whatsapp.com/x' })
+            );
             expect(flow.handlePreProcessing).toHaveBeenCalledTimes(1);
         });
 
@@ -270,7 +297,7 @@ describe('messageHandler: permissions and modes', () => {
         });
 
         test('group: private mention reply is skipped, group mention answered', async () => {
-            flow.getCachedSettings.mockResolvedValue({ mode: 'group', owners: [] });
+            flow.getCachedSettings.mockResolvedValue({ mode: 'group', owners: [], aiPublic: true });
             await messageHandler(
                 makeSock(),
                 raw({
@@ -544,5 +571,105 @@ describe('messageHandler: disabled commands', () => {
 
         await messageHandler(makeSock(), raw({ text: '.ping', chat: OWNER }));
         expect(cmd.execute).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('messageHandler: command polls', () => {
+    const CHOICES = { 'Buka grup': 'group open', 'Tutup grup': 'group close' };
+    const setup = async () => {
+        const chat = groupJid();
+        const sock = makeSock({
+            participants: [
+                { id: ADMIN, admin: 'admin' },
+                { id: BOT, admin: 'admin' },
+                { id: USER, admin: null },
+            ],
+        });
+        sock.transport = 'zapo';
+        sock.sendMessage.mockResolvedValue({ key: { id: uid() } });
+        expect(await sendCommandPoll(sock, { chat }, 'Buka?', CHOICES)).toBe(true);
+        const { key } = await sock.sendMessage.mock.results[0].value;
+        const vote = (sender, option, id = key.id) =>
+            messageHandler(
+                sock,
+                raw({
+                    chat,
+                    sender,
+                    message: {
+                        pollUpdateMessage: {
+                            pollCreationMessageKey: { id },
+                            vote: {
+                                selectedOptions: option
+                                    ? [createHash('sha256').update(option).digest()]
+                                    : [],
+                            },
+                        },
+                    },
+                })
+            );
+        return { sock, vote };
+    };
+
+    test('an admin tap runs the command with its args', async () => {
+        const cmd = addCommand({ name: 'group', category: 'Group', guards: ['admin', 'botAdmin'] });
+        const { vote } = await setup();
+        await vote(ADMIN, 'Tutup grup');
+        expect(cmd.execute).toHaveBeenCalledTimes(1);
+        expect(cmd.execute.mock.calls[0][2]).toEqual(['close']);
+    });
+
+    test('a tap by someone without permission is silently denied', async () => {
+        const group = addCommand({
+            name: 'group',
+            category: 'Group',
+            guards: ['admin', 'botAdmin'],
+        });
+        const { sock, vote } = await setup();
+        await vote(USER, 'Tutup grup');
+        expect(group.execute).not.toHaveBeenCalled();
+        expect(sentTexts(sock)).toEqual([]);
+    });
+
+    test('an Owner command behind a poll stays owner-only', async () => {
+        const mode = addCommand({ name: 'mode', category: 'Owner' });
+        const chat = groupJid();
+        const sock = { ...makeSock(), transport: 'zapo' };
+        sock.sendMessage.mockResolvedValue({ key: { id: 'MODEPOLL' } });
+        await sendCommandPoll(sock, { chat }, 'Mode?', { Self: 'mode self' });
+        const vote = (sender) =>
+            messageHandler(
+                sock,
+                raw({
+                    chat,
+                    sender,
+                    message: {
+                        pollUpdateMessage: {
+                            pollCreationMessageKey: { id: 'MODEPOLL' },
+                            vote: {
+                                selectedOptions: [createHash('sha256').update('Self').digest()],
+                            },
+                        },
+                    },
+                })
+            );
+        await vote(ADMIN);
+        expect(mode.execute).not.toHaveBeenCalled();
+        await vote(OWNER);
+        expect(mode.execute).toHaveBeenCalledTimes(1);
+    });
+
+    test('each voter gets three taps per poll', async () => {
+        const cmd = addCommand({ name: 'group', category: 'Group', guards: ['admin', 'botAdmin'] });
+        const { vote } = await setup();
+        for (let i = 0; i < 6; i += 1) await vote(ADMIN, i % 2 ? 'Buka grup' : 'Tutup grup');
+        expect(cmd.execute).toHaveBeenCalledTimes(3);
+    });
+
+    test('withdrawn votes and other polls run nothing', async () => {
+        const cmd = addCommand({ name: 'group', category: 'Group' });
+        const { vote } = await setup();
+        await vote(ADMIN, null);
+        await vote(ADMIN, 'Tutup grup', 'OTHER');
+        expect(cmd.execute).not.toHaveBeenCalled();
     });
 });

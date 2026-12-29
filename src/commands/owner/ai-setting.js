@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { getBotSettings, saveBotSettings } from '../../services/settingsService.js';
 import { resetRequiredGroupCache } from '../../middlewares/auth.js';
 
@@ -15,6 +17,8 @@ Gunakan:
 - *.aisetting on* : Aktifkan mode Auto-AI di PC
 - *.aisetting off* : Matikan mode Auto-AI di PC
 - *.aisetting setpersona <teks>* : Ubah persona AI PC
+- *.aisetting model <nama>* : Ganti model AI (tanpa restart)
+- *.aisetting public on/off* : Buka/tutup command AI & balasan mention untuk umum
 - *.aisetting check* : Cek status`);
         }
 
@@ -42,14 +46,52 @@ Gunakan:
 "${persona}"`);
         }
 
+        if (subcommand === 'model') {
+            const model = args[1];
+            const current = process.env.AI_AGENT_MODEL || 'Kanata';
+            if (!model) {
+                return m.reply(
+                    `Model AI aktif: ${current}\nGunakan: .aisetting model <nama>`
+                );
+            }
+            process.env.AI_AGENT_MODEL = model;
+            // ponytail: replace 1 baris .env; pindah ke dotenv-flow kalau .env mulai multi-file
+            const envPath = path.join(process.cwd(), '.env');
+            const src = await readFile(envPath, 'utf8').catch(() => '');
+            const re = /^AI_AGENT_MODEL=.*$/m;
+            const next = re.test(src)
+                ? src.replace(re, `AI_AGENT_MODEL=${model}`)
+                : `${src}${src.endsWith('\n') || !src ? '' : '\n'}AI_AGENT_MODEL=${model}\n`;
+            await writeFile(envPath, next);
+            return m.reply(`Model AI diganti: ${current} -> ${model}\nAktif tanpa restart, tersimpan di .env.`);
+        }
+
         if (subcommand === 'check') {
             return m.reply(`*Auto-AI Private Status*
-            
+
 Status: ${botSettings.autoAiPrivate ? ' Aktif' : ' Mati'}
+AI Umum: ${botSettings.aiPublic === true ? ' Aktif' : ' Mati (owner saja)'}
+Model: ${process.env.AI_AGENT_MODEL || 'Kanata'}
 Smart Mode: ${botSettings.smartMode ? '🧠 ON (Auto-Away)' : '🤖 OFF (Always On)'}
 Must Join Group: ${botSettings.mustJoinGroup ? ' Aktif' : ' Mati'}
 Invite Link: ${botSettings.groupInviteLink}
 Persona: ${botSettings.privateAiPersona}`);
+        }
+
+        if (subcommand === 'public') {
+            const toggle = args[1]?.toLowerCase();
+            if (toggle !== 'on' && toggle !== 'off') {
+                return m.reply(
+                    `Gunakan: .aisetting public on/off\nStatus: ${botSettings.aiPublic === true ? 'Umum' : 'Owner saja'}`
+                );
+            }
+            botSettings.aiPublic = toggle === 'on';
+            await saveBotSettings(botSettings);
+            return m.reply(
+                botSettings.aiPublic
+                    ? '✅ Command AI & balasan mention dibuka untuk umum.'
+                    : '🔒 Command AI & balasan mention sekarang khusus owner.'
+            );
         }
 
         if (subcommand === 'smartmode') {

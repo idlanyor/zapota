@@ -1,3 +1,5 @@
+import { isParticipantAdmin } from '../lib/groupRoles.js';
+import { pickedOption } from '../lib/pollVote.js';
 import { jidNormalizedUser } from '../wa/helpers.js';
 import { createHash } from 'crypto';
 import { settings } from '../config/settings.js';
@@ -66,6 +68,30 @@ export const handlePreProcessing = async (sock, m, groupData, isOwner) => {
             await sock.sendMessage(m.chat, { delete: m.key });
             await m.reply(
                 `*── 「 ANTI LINK 」 ──*\n\nMaaf @${m.sender.split('@')[0]}, link grup dilarang!`,
+                { mentions: [m.sender] }
+            );
+            return true;
+        }
+    }
+
+    if (groupData?.antiviewonce && m.isViewOnce && (m.isImage || m.isVideo || m.isAudio)) {
+        const buffer = await m.download();
+        const caption = `*── 「 ANTI VIEWONCE 」 ──*\n\nDari @${m.sender.split('@')[0]}${m.msg?.caption ? `\n\n${m.msg.caption}` : ''}`;
+        const content = m.isImage
+            ? { image: buffer, caption }
+            : m.isVideo
+              ? { video: buffer, caption }
+              : { audio: buffer, mimetype: m.msg?.mimetype || 'audio/mp4' };
+        await sock.sendMessage(m.chat, { ...content, mentions: [m.sender] }, { quoted: m });
+        return true;
+    }
+
+    if (groupData?.antimedia && (m.isImage || m.isVideo || m.isAudio || m.isSticker || m.isDocument)) {
+        const participants = (await sock.groupMetadata(m.chat)).participants || [];
+        if (!isParticipantAdmin(participants, m.sender)) {
+            await sock.sendMessage(m.chat, { delete: m.key });
+            await m.reply(
+                `*── 「 ANTI MEDIA 」 ──*\n\nMaaf @${m.sender.split('@')[0]}, kirim media dilarang di grup ini!`,
                 { mentions: [m.sender] }
             );
             return true;
@@ -168,6 +194,8 @@ const handlePollUpdate = async (sock, m) => {
             selectedOptionName = pollData.options.includes(zapoSelectedOptionName)
                 ? zapoSelectedOptionName
                 : undefined;
+        } else if (pollUpdate.vote?.selectedOptions) {
+            selectedOptionName = pickedOption(pollUpdate, pollData.options);
         } else {
             const meJid = jidNormalizedUser(sock.user.id);
             const meLid = sock.user.lid ? jidNormalizedUser(sock.user.lid) : meJid;

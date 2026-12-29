@@ -8,6 +8,7 @@ import {
 import NodeCache from 'node-cache';
 import pino from 'pino';
 import { attachGroupMetadataPatch } from '../lib/groupMetadataPatch.js';
+import { installChatThemeHelper } from '../lib/group-theme.js';
 import { attachGroupStatusCompat } from '../lib/groupStatusCompat.js';
 import { attachListMessageCompat } from '../lib/listMessageCompat.js';
 import { patchInteractiveMessageForMd } from '../lib/appSetup.js';
@@ -45,6 +46,7 @@ export const createBaileysAdapter = async ({ authFolder = 'auth_info_baileys' } 
     attachGroupStatusCompat(sock);
     attachListMessageCompat(sock);
     attachGroupMetadataPatch(sock);
+    installChatThemeHelper(sock);
 
     return { client: sock, saveCreds, authFolder, transport: 'baileys' };
 };

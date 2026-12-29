@@ -22,7 +22,7 @@ const mediaMessage = (quoted, buffer, caption, mentions) => {
 
 export default {
     name: 'hidetag',
-    aliases: ['ht', 'tagall'],
+    aliases: ['ht'],
     description: 'Tag semua anggota grup (teks, atau reply media untuk mengirim ulang)',
     category: 'Group',
     // Admins of the group, or the bot owner (who need not be an admin there).

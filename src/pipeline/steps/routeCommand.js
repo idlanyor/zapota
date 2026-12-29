@@ -31,7 +31,9 @@ const reportFailure = async (ctx, cmdName, err) => {
         `➛ *Error:* ${err.message}\n\n` +
         `\`\`\`${err.stack}\`\`\``;
     await reporter?.sendMessage(ownerJid, { text: report, mentions: [m.sender] }).catch(() => {});
-    m.reply(` Terjadi kesalahan. Detail error telah dikirim ke Owner.`);
+    // The chat may refuse messages (e.g. the send that failed was a nack), so
+    // this notice must not become an unhandled rejection.
+    await m.reply(` Terjadi kesalahan. Detail error telah dikirim ke Owner.`).catch(() => {});
 };
 
 /**
@@ -51,7 +53,8 @@ export const routeCommand = async (ctx, next) => {
 
     const denial = await checkGuards(ctx, command);
     if (denial) {
-        if (denial.reply) await m.reply(denial.reply);
+        // Anyone can tap a poll, so denied taps stay silent instead of flooding the group.
+        if (denial.reply && !ctx.fromPoll) await m.reply(denial.reply);
         return;
     }
 

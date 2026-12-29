@@ -424,13 +424,13 @@ describe('payment callback (public)', () => {
 });
 
 describe('route table', () => {
-    test('only health and the payment callback are public', () => {
+    test('only docs, health and the payment callback are public', () => {
         expect(
             router.routes
                 .filter((r) => r.public)
                 .map((r) => r.path)
                 .sort()
-        ).toEqual(['/api/webhook/payment/callback', '/health']);
+        ).toEqual(['/api/webhook/payment/callback', '/docs', '/health']);
     });
 
     test('owner-only areas are cloudflare, users and settings', () => {

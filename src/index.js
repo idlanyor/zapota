@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import './config/loadEnv.js';
 import connectDB from './config/database.js';
 import { loadCommands } from './lib/commands.js';
 import logger from './utils/logger.js';

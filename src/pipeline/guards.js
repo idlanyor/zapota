@@ -23,6 +23,7 @@ const deny = (reply) => ({ reply });
 export const MESSAGES = Object.freeze({
     owner: ' Akses Ditolak. Perintah ini hanya untuk Owner.',
     disabled: 'Perintah ini sedang dinonaktifkan oleh owner.',
+    aiOwnerOnly: '🔒 Fitur AI sedang dinonaktifkan untuk umum.',
     rpg: '🔒 *AKSES TERBATAS*\n\nFitur RPG saat ini sedang dalam masa uji coba tertutup dan hanya dapat digunakan di grup yang memiliki Owner bot sebagai Admin.',
     group: 'Perintah ini hanya bisa digunakan di dalam grup.',
     private: 'Perintah ini hanya bisa digunakan di chat pribadi.',
@@ -107,6 +108,14 @@ const disabledCommand = async ({ botSettings, isOwner }, command) => {
 const ownerCategory = async (ctx, command) =>
     command.category === 'Owner' && !ctx.isOwner ? deny(MESSAGES.owner) : null;
 
+/** AI is owner-only unless the owner turns it on for everyone (`.aisetting public on`). */
+export const isAiPublic = (botSettings) => botSettings?.aiPublic === true;
+
+const aiCategory = async ({ botSettings, isOwner }, command) =>
+    String(command.category).toLowerCase() === 'ai' && !isOwner && !isAiPublic(botSettings)
+        ? deny(MESSAGES.aiOwnerOnly)
+        : null;
+
 const rpgInGroup = async (ctx, command) => {
     if (command.category !== 'RPG' || !ctx.m.isGroup) return null;
     return (await isOwnerAdminInGroup(ctx.sock, ctx.m, ctx.botSettings))
@@ -132,6 +141,7 @@ export const DEFAULT_GUARDS = [
     botMode,
     disabledCommand,
     ownerCategory,
+    aiCategory,
     rpgInGroup,
 ];
 

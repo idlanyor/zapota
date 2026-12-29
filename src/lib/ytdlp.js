@@ -133,7 +133,8 @@ const run = (bin, args, timeoutMs) =>
  */
 const download = async (url, opts, buildArgs, tooLargeHint) => {
     const cleanUrl = String(url ?? '').trim();
-    if (!isYouTubeUrl(cleanUrl)) throw new Error('Link YouTube tidak valid.');
+    // Callers for other sites pass their own strict urlCheck; default stays YouTube-only.
+    if (!(opts.urlCheck ?? isYouTubeUrl)(cleanUrl)) throw new Error('Link YouTube tidak valid.');
 
     const { bin = settings.ytdlpBin, extraArgs = settings.ytdlpArgs, limits = LIMITS } = opts;
     const outDir = await mkdtemp(path.join(os.tmpdir(), 'kanata-ytdlp-'));

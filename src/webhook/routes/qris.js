@@ -27,10 +27,10 @@ export default [
                 let sendResult = null;
                 const sock = sendTo ? getSocket() : null;
                 if (sock) {
-                    const image = await fetch(qrImageUrl, { signal: AbortSignal.timeout(10_000) });
-                    if (image.ok) {
+                    const image = await qrisService.getQrBuffer(qrisString);
+                    if (image?.length) {
                         sendResult = await sock.sendMessage(normalizeJid(sendTo), {
-                            image: Buffer.from(await image.arrayBuffer()),
+                            image,
                             caption: caption || defaultCaption(amount),
                             mimetype: 'image/png',
                         });

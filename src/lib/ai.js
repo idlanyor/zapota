@@ -1,5 +1,13 @@
+import { Script } from 'node:vm';
 import { commands } from './commands.js';
-import { executeBotCommand, runShellTool } from '../services/ownerAgent.js';
+import { renderWebsiteLayout } from './websiteLayout.js';
+import { listSkills, readSkill } from './agentSkills.js';
+import { executeBotCommand, runShellTool, requestRollback } from '../services/ownerAgent.js';
+import {
+    findWebsiteDocument,
+    publishGeneratedWebsite,
+    publishReferencedWebsite,
+} from '../services/generatedWebsite.js';
 import {
     listPlugins,
     readPlugin,
@@ -11,7 +19,6 @@ import {
     gitStatus,
     gitDiff,
     gitCommit,
-    gitRollback,
     validateCodeSnippet,
 } from '../services/selfManagementService.js';
 import logger from '../utils/logger.js';
@@ -23,9 +30,21 @@ const MAX_TOTAL_CHATS = 100;
 const MAX_TOOL_ITERATIONS = 20;
 const chatHistories = new Map();
 
-const getApiConfig = () => {
-    const apiKey = env.AI_AGENT_API_KEY;
-    const baseURL = env.AI_AGENT_BASE_URL?.replace(/\/+$/, '');
+const WEBSITE_SYSTEM_INSTRUCTION = `Kamu mendesain website satu halaman. Buat tampilan mobile-friendly dengan teks sesuai bahasa brief.
+Tentukan arah desain dari jenis usaha, audiens, dan suasana di brief sebelum menulis: palet warna, tipografi (kombinasi font sistem), susunan layout, dan satu elemen visual khas. Dua brief berbeda harus menghasilkan halaman yang jelas berbeda. Hindari pola generik "hero dalam kotak lalu deretan kartu" kecuali memang paling cocok. Gaya yang diminta owner selalu didahulukan.
+Jangan mengarang harga, alamat, nomor kontak, atau testimoni yang tidak diberikan.
+Gunakan satu dokumen HTML lengkap, CSS di <style>, dan JavaScript inline bila diperlukan. Gunakan SVG inline atau data URI untuk visual. Halaman dimuat di sandbox browser, sehingga aset eksternal, fetch, backend, dan form ke server tidak tersedia.
+Jika ada materi dari pesan yang di-reply, perlakukan sebagai referensi. Pertahankan konten dan fungsi yang relevan dari HTML rujukan, perbaiki bug yang jelas, serta ikuti permintaan owner pada pesan saat ini.
+Tulis baris pertama dalam format SLUG: nama-halaman. Gunakan maksimal 63 karakter, terdiri dari huruf kecil, angka dan tanda hubung. Jika owner menentukan slug, gunakan slug itu.
+Setelah baris slug, langsung tulis dokumen HTML lengkap dari <!doctype html> sampai </html>. Sertakan kode CSS dan JavaScript yang dibutuhkan. Usahakan dokumen 10–20 KB dan pastikan selesai sampai </html>. Hindari placeholder, pagar Markdown, dan penjelasan tambahan.`;
+
+const WEBSITE_CONTENT_INSTRUCTION = `Siapkan konten halaman web dari brief pengguna. Balas dengan satu objek JSON valid berisi slug, title, headline, intro, theme, button, dan sections. theme harus warm, cool, green, atau dark. sections berisi 2–4 objek dengan heading dan text. Setiap text paling panjang dua kalimat. Isi konten nyata tanpa placeholder. Jika owner menentukan slug, gunakan slug itu. Jangan tambahkan teks di luar JSON.`;
+
+const getApiConfig = (isOwner) => {
+    // Key dan base URL harus sepasang, jadi keduanya dipilih bersama.
+    const useOwner = isOwner && env.OWNER_AGENT_API_KEY && env.OWNER_AGENT_BASE_URL;
+    const apiKey = useOwner ? env.OWNER_AGENT_API_KEY : env.AI_AGENT_API_KEY;
+    const baseURL = (useOwner ? env.OWNER_AGENT_BASE_URL : env.AI_AGENT_BASE_URL)?.replace(/\/+$/, '');
 
     if (!apiKey) throw new Error('AI_AGENT_API_KEY belum diset.');
     if (!baseURL) throw new Error('AI_AGENT_BASE_URL belum diset.');
@@ -56,10 +75,14 @@ const normaliseJsonResponse = (payload) => {
     return { content, stop_reason: payload.choices?.[0]?.finish_reason };
 };
 
-const createStreamingMessage = async (requestBody, onTextDelta) => {
-    const { apiKey, endpoint } = getApiConfig();
+const createAgentMessage = async (
+    requestBody,
+    onTextDelta,
+    { stream = true, timeoutMs = 5 * 60 * 1000, isOwner = false } = {}
+) => {
+    const { apiKey, endpoint } = getApiConfig(isOwner);
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5 * 60 * 1000);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
         const response = await fetch(endpoint, {
@@ -69,17 +92,19 @@ const createStreamingMessage = async (requestBody, onTextDelta) => {
                 'anthropic-version': '2023-06-01',
                 'content-type': 'application/json',
             },
-            body: JSON.stringify({ ...requestBody, stream: true }),
+            body: JSON.stringify({ ...requestBody, stream }),
             signal: controller.signal,
         });
 
         if (!response.ok) {
             const errorBody = await response.text();
-            throw new Error(`AI API ${response.status}: ${errorBody.slice(0, 500)}`);
+            const error = new Error(`AI API ${response.status}: ${errorBody.slice(0, 500)}`);
+            error.status = response.status;
+            throw error;
         }
 
         const contentType = response.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
+        if (contentType.includes('application/json') || (!stream && !contentType.includes('text/event-stream'))) {
             return normaliseJsonResponse(await response.json());
         }
         if (!response.body) throw new Error('AI API tidak mengirim response body.');
@@ -109,6 +134,10 @@ const createStreamingMessage = async (requestBody, onTextDelta) => {
                     if (onTextDelta && streamedText.trim()) await onTextDelta(streamedText);
                 } else if (event.delta?.type === 'input_json_delta') {
                     block._inputJson += event.delta.partial_json || '';
+                } else if (event.delta?.type === 'thinking_delta') {
+                    block.thinking = `${block.thinking || ''}${event.delta.thinking || ''}`;
+                } else if (event.delta?.type === 'signature_delta') {
+                    block.signature = `${block.signature || ''}${event.delta.signature || ''}`;
                 }
                 return false;
             }
@@ -181,6 +210,29 @@ const createStreamingMessage = async (requestBody, onTextDelta) => {
         };
     } finally {
         clearTimeout(timeout);
+    }
+};
+
+const isRetryableWebsiteRequest = (error) =>
+    error instanceof TypeError ||
+    error instanceof SyntaxError ||
+    error.name === 'AbortError' ||
+    [408, 429, 500, 502, 503, 504].includes(error.status);
+
+const requestWebsiteMessage = async (body, onRetry, timeoutMs = 90_000) => {
+    const request = /deepseek/i.test(body.model) ? { ...body, thinking: { type: 'disabled' } } : body;
+    try {
+        return await createAgentMessage(request, null, { stream: false, timeoutMs, isOwner: true });
+    } catch (error) {
+        if (!isRetryableWebsiteRequest(error)) throw error;
+        await onRetry?.();
+    }
+
+    try {
+        return await createAgentMessage(request, null, { stream: true, timeoutMs, isOwner: true });
+    } catch (error) {
+        if (!isRetryableWebsiteRequest(error)) throw error;
+        throw new Error('Koneksi ke AI terputus saat memproses website. Coba ulangi perintahnya.', { cause: error });
     }
 };
 
@@ -267,7 +319,11 @@ ${richOutput ? RICH_FORMAT_HINT : PLAIN_FORMAT_HINT}
 Kamu dapat menjalankan command bot yang relevan melalui run_bot_command. Gunakan nama command tanpa prefix dan jangan mengarang nama command.
 Setelah tool selesai, baca hasil tool secara harfiah. Jika hasil menyatakan media atau output sudah dikirim, katakan bahwa output sudah dikirim dan jangan menyebutnya masih diproses atau akan segera dikirim.
 ${isOwner ? `Pengguna ini adalah OWNER bot dan memiliki akses penuh ke fitur Self-Management (plugin_list, plugin_read, plugin_write, plugin_delete, plugin_toggle, plugin_test, pkg_install, pkg_uninstall, git_status, git_diff, git_commit, git_rollback) serta run_shell bila diperlukan.
-Bila Owner meminta bantuan membuat/memperbaiki fitur, baca kodenya dengan plugin_read, perbaiki, tulis dengan plugin_write, dan bila perlu install library dengan pkg_install atau simpan dengan git_commit.` : 'Pengguna ini bukan Owner. Kamu tidak memiliki akses shell atau command khusus Owner.'}
+Bila Owner meminta bantuan membuat/memperbaiki fitur, baca kodenya dengan plugin_read, perbaiki, tulis dengan plugin_write, dan bila perlu install library dengan pkg_install atau simpan dengan git_commit.
+
+${readSkill()}
+
+Skill detail (baca dengan skill_read SEBELUM mengerjakan topiknya): ${listSkills().join(', ')}.` : 'Pengguna ini bukan Owner. Kamu tidak memiliki akses shell atau command khusus Owner.'}
 
 Command yang tersedia:
 ${commandCatalog(isOwner)}`;
@@ -292,6 +348,15 @@ const buildTools = (isOwner) => {
 
     if (isOwner) {
         availableTools.push(
+            {
+                name: 'skill_read',
+                description: 'Baca panduan proyek ini untuk satu topik sebelum mengerjakannya.',
+                input_schema: {
+                    type: 'object',
+                    properties: { name: { type: 'string', enum: listSkills() } },
+                    required: ['name'],
+                },
+            },
             {
                 name: 'run_shell',
                 description:
@@ -415,24 +480,25 @@ const buildTools = (isOwner) => {
             },
             {
                 name: 'git_commit',
-                description: 'Melakukan git add dan git commit untuk menyimpan perubahan bot.',
+                description: 'Commit HANYA file yang disebut. Pakai hanya bila Owner meminta commit.',
                 input_schema: {
                     type: 'object',
                     properties: {
                         message: { type: 'string', description: 'Pesan commit' },
-                        files: { type: 'string', description: 'File spesifik atau "." untuk semua (default ".")' },
+                        files: { type: 'string', description: 'Path file yang kamu ubah, pisahkan dengan koma. "." ditolak.' },
                     },
-                    required: ['message'],
+                    required: ['message', 'files'],
                 },
             },
             {
                 name: 'git_rollback',
-                description: 'Mengembalikan perubahan kode di src/commands ke commit git sebelumnya (HEAD).',
+                description: 'Minta rollback SATU file command ke HEAD. Baru berjalan setelah Owner membalas confirm.',
                 input_schema: {
                     type: 'object',
                     properties: {
-                        target: { type: 'string', description: 'Target commit atau branch (default "HEAD")' },
+                        file: { type: 'string', description: 'Path file, contoh src/commands/tools/gempa.js' },
                     },
+                    required: ['file'],
                 },
             }
         );
@@ -482,7 +548,7 @@ export const generateAIResponse = async ({
     let finalText = '';
 
     for (let iteration = 0; iteration < MAX_TOOL_ITERATIONS; iteration++) {
-        const response = await createStreamingMessage(
+        const response = await createAgentMessage(
             {
                 model: env.AI_AGENT_MODEL || 'Kanata',
                 max_tokens: 4096,
@@ -497,10 +563,13 @@ export const generateAIResponse = async ({
                 ],
                 messages,
             },
-            onTextDelta
+            onTextDelta,
+            { isOwner }
         );
 
         const toolUses = response.content.filter((block) => block.type === 'tool_use');
+        // 9router kadang mengembalikan nama tool bersufiks _ide (run_shell_ide).
+        for (const t of toolUses) t.name = t.name.replace(/_ide$/, '');
         const text = response.content
             .filter((block) => block.type === 'text')
             .map((block) => block.text)
@@ -535,6 +604,8 @@ export const generateAIResponse = async ({
                 );
             } else if (toolUse.name === 'run_shell' && isOwner) {
                 result = await runShellTool(m, toolUse.input.command);
+            } else if (toolUse.name === 'skill_read' && isOwner) {
+                result = readSkill(toolUse.input?.name);
             } else if (toolUse.name === 'plugin_list' && isOwner) {
                 const list = listPlugins();
                 const filtered = toolUse.input?.category
@@ -597,13 +668,13 @@ export const generateAIResponse = async ({
                 result = await gitDiff(toolUse.input?.target || '');
             } else if (toolUse.name === 'git_commit' && isOwner) {
                 try {
-                    result = await gitCommit(toolUse.input.message, toolUse.input.files || '.');
+                    result = await gitCommit(toolUse.input.message, toolUse.input.files);
                 } catch (e) {
                     result = `Gagal commit git: ${e.message}`;
                 }
             } else if (toolUse.name === 'git_rollback' && isOwner) {
                 try {
-                    result = await gitRollback(toolUse.input?.target || 'HEAD');
+                    result = await requestRollback(m, toolUse.input?.file);
                 } catch (e) {
                     result = `Gagal rollback git: ${e.message}`;
                 }
@@ -636,12 +707,12 @@ export const generateAIResponse = async ({
                 role: 'user',
                 content: [{ type: 'text', text: 'Berdasarkan semua langkah pengecekan dan investigasi di atas, berikan kesimpulan temuan dan solusinya kepada Owner sekarang.' }],
             });
-            const summaryRes = await createStreamingMessage({
+            const summaryRes = await createAgentMessage({
                 model: env.AI_AGENT_MODEL || 'Kanata',
                 max_tokens: 4096,
                 system: buildSystemInstruction(customSystemInstruction, isOwner, m, richOutput),
                 messages,
-            });
+            }, null, { isOwner });
             finalText = summaryRes.content
                 ?.filter((b) => b.type === 'text')
                 .map((b) => b.text)
@@ -671,4 +742,182 @@ export const generateAIResponse = async ({
     }
 
     return finalText.replace(/\*\*(.*?)\*\*/g, '*$1*');
+};
+
+const websiteResponseText = ({ content }) =>
+    content
+        .filter((block) => block.type === 'text')
+        .map((block) => block.text)
+        .join('\n')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .trim();
+
+/** One answer without any tools, for prompts that contain text written by other people. */
+export const generateTextOnly = async ({ model, system, prompt, isOwner = false }) => {
+    const response = await createAgentMessage(
+        {
+            model,
+            max_tokens: 8192,
+            system,
+            messages: [{ role: 'user', content: prompt }],
+        },
+        null,
+        { isOwner }
+    );
+    const text = websiteResponseText(response);
+    if (!text) throw new Error('AI tidak memberi jawaban. Coba lagi.');
+    return text;
+};
+
+const scriptSyntaxError = (source) => {
+    try {
+        new Script(source);
+        return null;
+    } catch (error) {
+        return error.message;
+    }
+};
+
+const repairWebsiteScripts = async (html, onRetry) => {
+    const { load } = await import('cheerio');
+    const $ = load(html, { sourceCodeLocationInfo: true });
+    const brokenScripts = [];
+    for (const node of $('script:not([src])').toArray()) {
+        const type = $(node).attr('type')?.trim().toLowerCase();
+        if (type && type !== 'text/javascript' && type !== 'application/javascript') continue;
+        const location = node.sourceCodeLocation;
+        if (!location?.startTag || !location.endTag) continue;
+        const start = location.startTag.endOffset;
+        const end = location.endTag.startOffset;
+        const code = html.slice(start, end);
+        const error = scriptSyntaxError(code);
+        if (error) brokenScripts.push({ start, end, code, error });
+    }
+    if (!brokenScripts.length) return html;
+
+    const response = await requestWebsiteMessage(
+        {
+            model: env.AI_AGENT_MODEL || 'Kanata',
+            max_tokens: 8192,
+            system: 'Perbaiki error sintaks setiap skrip JavaScript dan pertahankan fungsi aslinya. Untuk tiap indeks, tulis <<<SCRIPT 0>>> pada baris sendiri (ganti angka 0 dengan indeksnya), lalu kode lengkap, lalu <<<END SCRIPT>>> pada baris sendiri. Berikan kode sungguhan tanpa placeholder, tag script, pagar Markdown, atau penjelasan lain.',
+            messages: [
+                {
+                    role: 'user',
+                    content: JSON.stringify(
+                        brokenScripts.map(({ code, error }, index) => ({
+                            index,
+                            code,
+                            error,
+                        }))
+                    ),
+                },
+            ],
+        },
+        onRetry
+    );
+    const scriptsByIndex = new Map(
+        Array.from(
+            websiteResponseText(response).matchAll(
+                /^<<<SCRIPT (\d+)>>>\s*\n([\s\S]*?)\n<<<END SCRIPT>>>[ \t]*$/gm
+            ),
+            ([, index, code]) => [Number(index), code]
+        )
+    );
+
+    for (let index = brokenScripts.length - 1; index >= 0; index--) {
+        const code = scriptsByIndex.get(index);
+        if (
+            typeof code !== 'string' ||
+            !code.trim() ||
+            /<\/script\b/i.test(code) ||
+            scriptSyntaxError(code)
+        ) {
+            throw new Error('JavaScript halaman masih mengandung kesalahan sintaks.');
+        }
+        const { start, end } = brokenScripts[index];
+        html = html.slice(0, start) + code + html.slice(end);
+    }
+    return html;
+};
+
+const publishTemplateWebsite = async (content, onRetry) => {
+    const response = await requestWebsiteMessage(
+        {
+            model: env.AI_AGENT_MODEL || 'Kanata',
+            max_tokens: 1400,
+            system: WEBSITE_CONTENT_INSTRUCTION,
+            messages: [{ role: 'user', content }],
+        },
+        onRetry
+    );
+    const answer = websiteResponseText(response);
+    let layout;
+    try {
+        layout = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1));
+    } catch {
+        throw new Error('AI belum menghasilkan konten website yang lengkap. Coba ulangi perintahnya.');
+    }
+    const html = renderWebsiteLayout(layout ?? {});
+    return layout.slug
+        ? publishGeneratedWebsite({ slug: layout.slug, html })
+        : publishReferencedWebsite(html);
+};
+
+export const generateWebsite = async ({
+    m,
+    prompt,
+    reference,
+    preserveReference = false,
+    onRetry,
+    onFallback,
+}) => {
+    if (m?.isOwner !== true) throw new Error('Pembuatan website hanya tersedia untuk owner.');
+    const brief = prompt?.trim();
+    if (!brief) throw new Error('Tulis brief website yang ingin dibuat.');
+    const source = typeof reference === 'string' ? reference.trim() : '';
+    const quotedHtml = preserveReference ? findWebsiteDocument(source) : null;
+    if (quotedHtml)
+        return publishReferencedWebsite(await repairWebsiteScripts(quotedHtml, onRetry));
+
+    const content = [{ type: 'text', text: brief }];
+    if (source) {
+        content.push({
+            type: 'text',
+            text: `Materi yang di-reply sebagai referensi:\n${source}`,
+        });
+    }
+
+    // AI mendesain HTML-nya sendiri; template tetap hanya cadangan bila hasilnya gagal.
+    let answer;
+    let html;
+    try {
+        const response = await requestWebsiteMessage(
+            {
+                model: env.AI_AGENT_MODEL || 'Kanata',
+                max_tokens: 16_384,
+                system: WEBSITE_SYSTEM_INSTRUCTION,
+                messages: [{ role: 'user', content }],
+            },
+            onRetry,
+            240_000
+        );
+        answer = websiteResponseText(response);
+        html = findWebsiteDocument(answer);
+        if (!html) {
+            throw new Error(
+                'AI belum menghasilkan halaman yang lengkap. Coba brief yang lebih ringkas.'
+            );
+        }
+        if (!source) html = await repairWebsiteScripts(html, onRetry);
+    } catch (error) {
+        if (source) throw error;
+        logger.warn(`Website AI gagal, pakai template: ${error.message}`);
+        await onFallback?.();
+        return publishTemplateWebsite(content, onRetry);
+    }
+    // Model kadang menulis slug-nya saja tanpa awalan "SLUG:".
+    const slug = /^[ \t]*(?:[Ss][Ll][Uu][Gg]:[ \t]*)?([a-z0-9]+(?:-[a-z0-9]+)*)[ \t]*$/m.exec(
+        answer.slice(0, answer.search(/<!doctype/i))
+    )?.[1];
+    return slug ? publishGeneratedWebsite({ slug, html }) : publishReferencedWebsite(html);
 };
