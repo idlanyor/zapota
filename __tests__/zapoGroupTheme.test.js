@@ -237,7 +237,12 @@ test.each([
 ])('handles %s with no retry or sender-key delivery bookkeeping', async (ack, code) => {
     const t = makeTransport({ ack });
     await expect(
-        t.facade.setThemeGroup(jid, { color: 'pink' }, { metadata: t.metadata, ackTimeoutMs: 5 })
+        t.facade.setThemeGroup(
+            jid,
+            { color: 'pink' },
+            // Short only where the timeout is the point: a slow machine must not hit it first.
+            { metadata: t.metadata, ackTimeoutMs: ack === 'timeout' ? 5 : undefined }
+        )
     ).rejects.toMatchObject({ code });
     expect(t.nodes).toHaveLength(1);
     expect(t.manager.markSenderKeyDistributed).not.toHaveBeenCalled();
