@@ -19,11 +19,12 @@ $features = [
     ['fa-gamepad', 'Game', 'Werewolf dan permainan lain supaya grup tetap ramai.'],
     ['fa-pen-nib', 'Nama sendiri', 'Bot tampil dengan nama dan banner pilihanmu.'],
 ];
-// Harga harus sama dengan JADIBOT.PLANS di src/services/jadibotService.js.
+// Harga dibaca dari berkas yang sama dengan bot.
+$prices = array_map(fn($n) => 'Rp' . number_format($n, 0, ',', '.'), json_decode(file_get_contents(__DIR__ . '/../src/config/jadibotPlans.json'), true));
 $plans = [
     ['Free', 'Rp0', 'selamanya', ['Merespons kamu sendiri', 'Di chat pribadi', 'Mati otomatis setelah 7 hari tidak dipakai'], $startUrl, 'Mulai gratis', false],
-    ['Premium', 'Rp15.000', '30 hari', ['Dipakai semua orang, juga di grup', 'Manajemen grup lengkap', 'Nama dan banner sendiri', '10 auto-reply', 'Tidak kena batas slot Free'], 'jadibot.php#paket', 'Pilih Premium', true],
-    ['Coba Premium', 'Rp5.000', '7 hari', ['Semua fitur Premium', 'Cocok untuk acara atau uji coba', 'Bisa diperpanjang kapan saja'], 'jadibot.php#paket', 'Coba 7 hari', false],
+    ['Premium', $prices[30], '30 hari', ['Dipakai semua orang, juga di grup', 'Manajemen grup lengkap', 'Nama dan banner sendiri', '10 auto-reply', 'Tidak kena batas slot Free'], 'jadibot.php#paket', 'Pilih Premium', true],
+    ['Coba Premium', $prices[7], '7 hari', ['Semua fitur Premium', 'Cocok untuk acara atau uji coba', 'Bisa diperpanjang kapan saja'], 'jadibot.php#paket', 'Coba 7 hari', false],
 ];
 $faqs = [
     ['Apa HP harus terus menyala?', 'Tidak. Bot berjalan di server kami. Tapi buka WhatsApp di HP secara berkala, karena WhatsApp melepas perangkat tertaut kalau HP utama lama tidak aktif.'],
@@ -65,7 +66,7 @@ $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         <a class="lp-btn lp-btn-main" href="<?php echo $e($startUrl); ?>">Mulai gratis</a>
         <a class="lp-btn lp-btn-line" href="#harga">Lihat harga</a>
       </div>
-      <p class="lp-note"><?php echo $e($commandLabel); ?>. Premium mulai Rp5.000.</p>
+      <p class="lp-note"><?php echo $e($commandLabel); ?>. Premium mulai <?php echo $e($prices[7]); ?>.</p>
     </div>
     <div class="lp-phone" role="img" aria-label="Contoh chat: pelanggan bertanya harga, bot Toko Budi menjawab otomatis">
       <div class="lp-phone-top"><span class="brand-mark">T</span><div><strong>Toko Budi</strong><small>contoh bot Premium</small></div></div>

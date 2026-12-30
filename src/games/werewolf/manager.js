@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { ScopedMap } from '../../lib/botContext.js';
 import { DEFAULT_SETTINGS, PHASES } from './constants.js';
 
 import { env } from '../../config/env.js';
 class WerewolfGameManager {
     constructor({ persistencePath } = {}) {
-        this.games = new Map();
-        this.playerGames = new Map();
-        this.privateContacts = new Map();
+        this.games = new ScopedMap();
+        this.playerGames = new ScopedMap();
+        this.privateContacts = new ScopedMap();
         this.persistencePath =
             persistencePath === undefined
                 ? env.NODE_ENV === 'test'

@@ -9,7 +9,7 @@
     "migrate": "node src/database/migrate.js",
     "seed": "node scripts/seed-demo.js",
     "client:create": "node scripts/create-client.js",
-    "test": "node --env-file=test/.env.test --test",
+    "test": "node --env-file=test/test.env --test",
     "check": "node --check src/server.js"
   },
   "dependencies": {
