@@ -238,6 +238,42 @@ describe('premium sub-bot', () => {
     });
 });
 
+describe('automatic replies', () => {
+    const withReply = (tier, opts) => {
+        const bot = subBot(tier, opts);
+        getBotProfile(bot.sock).replies.set('harga', 'Mulai 10rb');
+        return bot;
+    };
+    const participants = [{ id: USER }, { id: SUB_BOT }];
+
+    test('private: keyword anywhere as a whole word, once per cooldown', async () => {
+        const { sock, sendMock } = withReply('premium');
+        await messageHandler(sock, raw({ text: 'seharga apa' }));
+        expect(replies(sendMock)).toEqual([]);
+        await messageHandler(sock, raw({ text: 'Kak, HARGA berapa?' }));
+        await messageHandler(sock, raw({ text: 'harga?' }));
+        expect(replies(sendMock)).toEqual(['Mulai 10rb']);
+    });
+
+    test('group: only when the whole message is the keyword', async () => {
+        const { sock, sendMock } = withReply('premium', { participants });
+        const chat = groupJid();
+        await messageHandler(sock, raw({ text: 'harga cabai naik', chat }));
+        expect(replies(sendMock)).toEqual([]);
+        await messageHandler(sock, raw({ text: 'Harga?', chat }));
+        expect(replies(sendMock)).toEqual(['Mulai 10rb']);
+    });
+
+    test("never for the owner's own messages or on the free tier", async () => {
+        const premium = withReply('premium');
+        await messageHandler(premium.sock, raw({ text: 'harga', fromMe: true }));
+        const free = withReply('free');
+        await messageHandler(free.sock, raw({ text: 'harga', fromMe: true }));
+        expect(replies(premium.sendMock)).toEqual([]);
+        expect(replies(free.sendMock)).toEqual([]);
+    });
+});
+
 describe('main bot and sub-bot share a chat', () => {
     test('the same message id is handled by each socket', async () => {
         let release;

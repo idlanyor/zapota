@@ -2,7 +2,9 @@ import * as qrisService from '../../services/qrisService.js';
 import { settings } from '../../config/settings.js';
 import { decodeJid } from '../../utils/serialize.js';
 import logger from '../../utils/logger.js';
-import { reply, normalizeJid } from '../http.js';
+import { env } from '../../config/env.js';
+import { jadibotService } from '../../services/jadibotService.js';
+import { reply, normalizeJid, validateToken } from '../http.js';
 
 const MERCHANT = 'IrengCloud by Antidonasi';
 const rupiah = (n) => `Rp ${n.toLocaleString('id-ID')}`;
@@ -130,11 +132,12 @@ const notifyPaid = async (
 
 export default [
     {
-        // Public: called by the payment gateway / notification forwarder.
+        // Public: called by the payment gateway / notification forwarder. Anyone can post
+        // here, so only a caller with PAYMENT_CALLBACK_TOKEN may activate a jadibot order.
         method: 'POST',
         path: '/api/webhook/payment/callback',
         public: true,
-        handler: async ({ body, getSocket }) => {
+        handler: async ({ req, body, getSocket }) => {
             const input = await body();
             logger.info(`Received Payment Callback: ${JSON.stringify(input)}`, 'WEBHOOK');
             const p = parsePaymentNotification(input);
@@ -146,8 +149,12 @@ export default [
                 if (!invoice && p.amount > 0)
                     invoice = qrisService.markInvoiceSettledByAmount(p.amount);
             }
+            const bearer = (req.headers.authorization || '').replace(/^Bearer /, '');
+            if (p.isSuccess && !invoice && validateToken(bearer, env.PAYMENT_CALLBACK_TOKEN)) {
+                invoice = await jadibotService.settleByAmount(p.amount);
+            }
             const orderId =
-                p.explicitOrderId || invoice?.orderId || `MACRO-${Date.now().toString().slice(-6)}`;
+                p.explicitOrderId || invoice?.orderId || invoice?.reference || `MACRO-${Date.now().toString().slice(-6)}`;
 
             const sock = getSocket();
             if (sock && p.isSuccess) {

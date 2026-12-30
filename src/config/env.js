@@ -86,6 +86,11 @@ export const ENV_SPEC = Object.freeze({
         secret: true,
     },
     BOT_WEBHOOK_ALLOWLIST: { group: 'webhook', desc: 'Comma-separated allowed IPs' },
+    PAYMENT_CALLBACK_TOKEN: {
+        group: 'webhook',
+        desc: 'Bearer token that lets payment/callback activate jadibot orders',
+        secret: true,
+    },
     ACCESS_KEY: { group: 'webhook', desc: 'Socket.IO client access key', secret: true },
     WEBAPP_URL: { group: 'webhook', desc: 'Web client URL for Socket.IO', format: 'url' },
     TOKEN_ENCRYPTION_KEY: {
@@ -198,6 +203,12 @@ export const ENV_SPEC = Object.freeze({
     SAKURA_API_KEY: {
         group: 'wireguard',
         desc: 'Sakura API key (sk_sakura_...), dibuat di Panel Sakura → API Key',
+        secret: true,
+    },
+    QRIS_API_URL: { group: 'qris', desc: 'Payment gateway (qris-api) base URL', format: 'url' },
+    QRIS_API_KEY: {
+        group: 'qris',
+        desc: 'Payment gateway key; activates paid jadibot orders automatically',
         secret: true,
     },
     GOBIZ_STATIC_QRIS: { group: 'qris', desc: 'Static QRIS payload for dynamic QRIS' },

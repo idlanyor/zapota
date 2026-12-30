@@ -1,0 +1,82 @@
+/* Public landing page. Colours and type come from the tokens in kanata.css. */
+html { scroll-behavior: smooth; }
+.landing { min-height: 100vh; font-size: 17px; }
+.landing [id] { scroll-margin-top: 88px; }
+.lp-wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+.landing h1, .landing h2 { letter-spacing: -0.02em; text-wrap: balance; }
+.landing h2 { margin: 0 0 36px; font-size: clamp(28px, 4vw, 40px); }
+.landing h3 { margin: 0 0 8px; font-size: 20px; }
+
+.lp-nav { position: sticky; top: 0; z-index: 10; background: var(--header-bg); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); }
+.lp-nav .lp-wrap { display: flex; align-items: center; gap: 32px; min-height: 68px; }
+.lp-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font: 650 22px var(--font-serif); }
+.lp-brand:hover { color: var(--ink); text-decoration: none; }
+.lp-nav nav { display: flex; gap: 24px; }
+.lp-nav nav a { color: var(--text); font-size: 15px; font-weight: 500; }
+.lp-nav-end { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border: 1px solid transparent; border-radius: var(--radius-md); font-size: 16px; font-weight: 600; }
+.lp-btn:hover { text-decoration: none; }
+.lp-btn-main { background: var(--accent); color: var(--on-accent); }
+.lp-btn-main:hover { background: var(--accent-hover); color: var(--on-accent); }
+.lp-btn-line { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
+.lp-btn-line:hover { border-color: var(--ink); color: var(--ink); }
+.lp-nav .lp-btn { min-height: 40px; padding: 0 16px; font-size: 15px; }
+
+.lp-hero { display: grid; grid-template-columns: 1.1fr 0.9fr; align-items: center; gap: 64px; padding: 80px 0 96px; }
+.lp-hero h1 { margin: 0 0 24px; font-size: clamp(42px, 6.4vw, 76px); line-height: 1.02; }
+.lp-hero h1 em { color: var(--accent); }
+.lp-lead { max-width: 34em; margin-bottom: 32px; font-size: 19px; }
+.lp-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.lp-note { margin: 20px 0 0; color: var(--muted); font-size: 15px; }
+
+.lp-phone { overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-card); }
+.lp-phone-top { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: var(--forest); color: var(--on-forest); }
+.lp-phone-top .brand-mark { background: var(--on-forest); color: #0f3f28; }
+.lp-phone-top small { display: block; opacity: 0.8; }
+.lp-chat { display: flex; flex-direction: column; gap: 10px; padding: 24px 20px; background: var(--sand); }
+.lp-chat p { max-width: 82%; margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.45; }
+.lp-chat .them { align-self: flex-start; border-bottom-left-radius: 4px; background: var(--surface); }
+.lp-chat .me { align-self: flex-end; border-bottom-right-radius: 4px; background: var(--forest); color: var(--on-forest); }
+
+.lp-band { padding: 88px 0; background: var(--footer); color: #d3dbd4; }
+.lp-band h2, .lp-band h3 { color: #fbf5ed; }
+.lp-features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 48px; margin: 0; padding: 0; list-style: none; }
+.lp-features i { margin-bottom: 14px; color: #ef6a2c; font-size: 22px; }
+.lp-features p { margin: 0; }
+
+.lp-section { padding: 88px 0 0; }
+.lp-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.lp-steps li { padding-top: 20px; border-top: 2px solid var(--ink); counter-increment: step; }
+.lp-steps h3::before { content: counter(step) ". "; color: var(--accent); }
+.lp-steps p { margin: 0; }
+
+.lp-plans { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: center; gap: 20px; }
+.lp-plan { display: flex; flex-direction: column; padding: 28px; border: 1px solid var(--line); border-radius: var(--radius-xl); background: var(--surface); }
+.lp-plan.is-main { padding: 40px 32px; border: 2px solid var(--accent); }
+.lp-price { margin: 0 0 20px; color: var(--muted); }
+.lp-price strong { color: var(--ink); font: 650 36px var(--font-serif); }
+.is-main .lp-price strong { font-size: 46px; }
+.lp-plan ul { flex: 1; margin: 0 0 28px; padding: 0; list-style: none; }
+.lp-plan li { display: flex; gap: 10px; padding: 6px 0; }
+.lp-plan li i { margin-top: 5px; color: var(--success); font-size: 14px; }
+
+.lp-faq { display: grid; grid-template-columns: 0.7fr 1.3fr; gap: 48px; padding-bottom: 104px; }
+.lp-faq details { border-bottom: 1px solid var(--line); }
+.lp-faq summary { padding: 18px 0; color: var(--ink); font-weight: 600; cursor: pointer; }
+.lp-faq details p { max-width: 60ch; margin: 0 0 20px; }
+
+.lp-footer { padding: 32px 0; background: var(--footer); color: #d3dbd4; font-size: 15px; }
+.lp-footer .lp-wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 860px) {
+    .lp-nav nav { display: none; }
+    .lp-hero { grid-template-columns: 1fr; gap: 48px; padding: 48px 0 72px; }
+    .lp-features { grid-template-columns: 1fr 1fr; gap: 32px 24px; }
+    .lp-steps, .lp-plans, .lp-faq { grid-template-columns: 1fr; }
+    .lp-plan.is-main { order: -1; }
+    .lp-faq { gap: 0; }
+    .lp-section { padding-top: 72px; }
+}
+@media (max-width: 480px) { .lp-features { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

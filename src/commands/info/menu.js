@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { commands } from '../../lib/commands.js';
 import { settings } from '../../config/settings.js';
+import { botNameOf, getBotProfile, subBotBannerPath } from '../../lib/botProfile.js';
 import { sendLinkPreviewText } from '../../wa/linkPreview.js';
 
 const MENU_BANNER = new URL('../../assets/kanata-menu-banner-paper-cut.png', import.meta.url);
@@ -22,12 +23,24 @@ export const getMenuThumbnail = () => {
     return menuThumbnailPromise;
 };
 
+/** Banner and branding for this socket: a customised premium sub-bot carries no Kanata link. */
+const menuLook = async (sock) => {
+    const profile = getBotProfile(sock);
+    const banner =
+        profile.tier === 'premium' &&
+        (await readFile(subBotBannerPath(profile.number)).catch(() => null));
+    return {
+        thumbnail: banner || (await getMenuThumbnail()),
+        branded: !banner && botNameOf(sock) === settings.botName,
+    };
+};
+
 /**
  * Menu as a link-preview text (the `.is` style, which regular WhatsApp shows).
  * Falls back to banner image + caption, then plain text.
  */
-export const sendMenu = async (sock, m, { text, thumbnail, title, description }) => {
-    if (thumbnail) {
+export const sendMenu = async (sock, m, { text, thumbnail, title, description, branded = true }) => {
+    if (thumbnail && branded) {
         try {
             return await sendLinkPreviewText(sock, m, {
                 text: `${text}\n\n${KANATA_SITE_URL}`,
@@ -129,13 +142,13 @@ export default {
         let inputCategory = args[0]?.toLowerCase();
         if (inputCategory === 'game') inputCategory = 'games';
 
-        const botName = settings.botName.replaceAll('_', ' ');
+        const botName = botNameOf(sock).replaceAll('_', ' ');
         const menu = `${settings.prefix}menu`;
 
         if (!inputCategory) {
             return sendMenu(sock, m, {
                 text: formatKanataMenu(botName, menu, getMenuGroups(sortedCategories)),
-                thumbnail: await getMenuThumbnail(),
+                ...(await menuLook(sock)),
                 title: botName,
                 description: `${sortedCategories.length} kategori`,
             });
@@ -158,7 +171,7 @@ export default {
         );
         await sendMenu(sock, m, {
             text: menuText,
-            thumbnail: await getMenuThumbnail(),
+            ...(await menuLook(sock)),
             title,
             description: `${botName} · ${categories[selectedCat].length} perintah`,
         });

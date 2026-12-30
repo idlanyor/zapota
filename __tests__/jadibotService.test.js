@@ -322,6 +322,169 @@ describe('premium', () => {
     });
 });
 
+describe('QRIS orders', () => {
+    const order = (service, days = 30, number = NUMBER) =>
+        service.createOrder({ number, ownerJid: `${number}@s.whatsapp.net`, days });
+
+    test('amount is the plan price plus a unique code; an open order is reused', async () => {
+        const service = makeService(fakeTransport());
+        const first = await order(service);
+        const again = await order(service);
+        const other = await order(service, 30, '628000000005');
+
+        expect(first.amount).toBeGreaterThan(15_000);
+        expect(first.amount).toBeLessThan(15_500);
+        expect(first.qris).toContain(`5405${first.amount}`);
+        expect(again.reference).toBe(first.reference);
+        expect(other.amount).not.toBe(first.amount);
+        await expect(order(service, 999)).rejects.toThrow('Paket');
+    });
+
+    test('a matching payment activates once, however often it is reported', async () => {
+        const service = makeService(fakeTransport());
+        const { amount } = await order(service, 7);
+
+        expect(await service.settleByAmount(amount + 500)).toBeNull();
+        expect((await service.settleByAmount(amount)).premiumUntil.getTime()).toBe(clock + 7 * DAY);
+        expect(await service.settleByAmount(amount)).toBeNull();
+
+        const bot = await jadibotRepo.findByNumber(NUMBER);
+        expect(bot.tier).toBe('premium');
+        expect(bot.premiumUntil.getTime()).toBe(clock + 7 * DAY);
+        expect(notices().at(-1)[0]).toBe(OWNER_JID);
+    });
+
+    test('an expired order needs the owner; so does an amount an IrengCloud bill shares', async () => {
+        const service = makeService(fakeTransport());
+        const { amount } = await order(service);
+        await knex('billing_requests').insert({
+            reference: 'R1',
+            externalId: 'E1',
+            amount,
+            baseAmount: amount,
+            uniqueCode: 0,
+            status: 'pending',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        });
+        expect(await service.settleByAmount(amount)).toBeNull();
+        await knex('billing_requests').del();
+
+        clock += JADIBOT.ORDER_TTL_MS;
+        expect(await service.settleByAmount(amount)).toBeNull();
+        expect((await jadibotRepo.findByNumber(NUMBER)).tier).toBe('free');
+    });
+
+    describe('payment gateway check', () => {
+        const bill = (amount, status, updatedAt) =>
+            knex('billing_requests').insert({
+                reference: 'R1',
+                externalId: 'E1',
+                amount,
+                baseAmount: amount,
+                uniqueCode: 0,
+                status,
+                createdAt: updatedAt,
+                updatedAt,
+            });
+        const tier = async () => (await jadibotRepo.findByNumber(NUMBER)).tier;
+
+        test('activates once, only for the exact amount paid while the order was open', async () => {
+            let payments = [];
+            const getPayments = jest.fn(async () => payments);
+            const service = makeService(fakeTransport(), { getPayments });
+            await service.checkPayments();
+            expect(getPayments).not.toHaveBeenCalled();
+
+            const { amount } = await order(service, 7);
+            payments = [
+                { id: 1, amount, paidAt: clock - 1000 },
+                { id: 2, amount: amount + 500, paidAt: clock + 1000 },
+                { id: 3, amount, paidAt: clock + JADIBOT.ORDER_TTL_MS },
+            ];
+            await service.checkPayments();
+            expect(await tier()).toBe('free');
+
+            // The gateway was down: paid in time, seen after the order expired.
+            payments.push({ id: 4, amount, paidAt: clock + 60_000 });
+            clock += 2 * JADIBOT.ORDER_TTL_MS;
+            await service.checkPayments();
+            await order(service, 7);
+            await service.checkPayments();
+            expect((await jadibotRepo.findByNumber(NUMBER)).premiumUntil.getTime()).toBe(
+                clock + 7 * DAY
+            );
+            expect(notices().filter(([, text]) => text.includes('lunas otomatis'))).toHaveLength(1);
+        });
+
+        test('leaves money an IrengCloud bill may own to the owner', async () => {
+            let amount;
+            const getPayments = async () => [{ id: 1, amount, paidAt: clock }];
+            const service = makeService(fakeTransport(), { getPayments });
+            ({ amount } = await order(service));
+            await bill(amount, 'confirmed', clock + 1000);
+            await service.checkPayments();
+            expect(await tier()).toBe('free');
+
+            await knex('billing_requests').update({ updatedAt: clock - DAY });
+            await service.checkPayments();
+            expect(await tier()).toBe('premium');
+        });
+
+        test('survives a gateway failure', async () => {
+            const getPayments = jest.fn().mockRejectedValue(new Error('HTTP 500'));
+            const service = makeService(fakeTransport(), { getPayments });
+            await order(service);
+            await service.checkPayments();
+            await service.checkPayments();
+            expect(getPayments).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    test('the owner confirms by replying "ya" to the order message', async () => {
+        mainSock.sendMessage.mockResolvedValueOnce({ key: { id: 'ASK1' } });
+        const service = makeService(fakeTransport());
+        await order(service);
+        const m = (id, body) => ({ quoted: { id }, body, reply: jest.fn() });
+
+        expect(await service.handleOwnerReply(m('LAIN', 'ya'))).toBe(false);
+        expect(await service.handleOwnerReply(m('ASK1', 'nanti'))).toBe(false);
+        expect(await service.handleOwnerReply(m('ASK1', 'ya'))).toBe(true);
+        expect(await service.handleOwnerReply(m('ASK1', 'ya'))).toBe(true);
+        expect((await jadibotRepo.findByNumber(NUMBER)).premiumUntil.getTime()).toBe(
+            clock + 30 * DAY
+        );
+    });
+});
+
+describe('customization', () => {
+    test('is premium only, limited, and reaches the running bot', async () => {
+        const transport = fakeTransport();
+        const service = makeService(transport);
+        await pairWithCode(service, transport);
+        await expect(service.setName(NUMBER, 'Toko')).rejects.toThrow('Premium');
+        await expect(service.setReply(NUMBER, 'harga', 'x')).rejects.toThrow('Premium');
+
+        await jadibotRepo.update(
+            { number: NUMBER },
+            { tier: 'premium', premiumUntil: clock + DAY }
+        );
+        await service.setName(NUMBER, '  Toko   Budi ');
+        await service.setReply(NUMBER, 'Harga?', 'Mulai 10rb');
+        const profile = getBotProfile(transport.created[0].client);
+        expect(profile.botName).toBe('Toko Budi');
+        expect([...profile.replies]).toEqual([['harga', 'Mulai 10rb']]);
+
+        for (let i = 1; i < JADIBOT.MAX_REPLIES; i++) await service.setReply(NUMBER, `k${i}`, 'x');
+        await expect(service.setReply(NUMBER, 'lebih', 'x')).rejects.toThrow('Maksimal');
+        await service.setReply(NUMBER, 'harga', 'Mulai 12rb');
+        await service.setReply(NUMBER, 'k1', '');
+        expect(await service.listReplies(NUMBER)).toHaveLength(JADIBOT.MAX_REPLIES - 1);
+        expect(profile.replies.get('harga')).toBe('Mulai 12rb');
+        await service.closeSession(NUMBER);
+    });
+});
+
 describe('maintenance', () => {
     test('reminds once before premium ends, then downgrades to free', async () => {
         const transport = fakeTransport();

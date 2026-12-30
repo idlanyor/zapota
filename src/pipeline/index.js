@@ -18,7 +18,7 @@ import {
     joinGroupGate,
     ownerAgent,
 } from './steps/interceptors.js';
-import { subBotGate } from './steps/subBot.js';
+import { subBotGate, subBotAutoReply } from './steps/subBot.js';
 import { routeCommand } from './steps/routeCommand.js';
 import { mentionChat, autoAiPrivate } from './steps/ai.js';
 
@@ -41,6 +41,7 @@ export const steps = [
     ignoreOwnMessages,
     joinGroupGate,
     ownerAgent,
+    subBotAutoReply,
     // routing
     routeCommand,
     mentionChat,

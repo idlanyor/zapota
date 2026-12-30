@@ -112,14 +112,14 @@ function get_initials($name) {
               <p>Jadi Bot</p>
             </a>
           </li>
+          <?php if (isset($_SESSION['is_owner']) && $_SESSION['is_owner']): ?>
+          <li class="nav-header">OWNER</li>
           <li class="nav-item">
             <a href="pesan.php" class="nav-link <?php echo is_active('pesan.php', $currentPage); ?>">
               <i class="nav-icon fas fa-paper-plane"></i>
               <p>Kirim Pesan</p>
             </a>
           </li>
-          <?php if (isset($_SESSION['is_owner']) && $_SESSION['is_owner']): ?>
-          <li class="nav-header">OWNER</li>
           <li class="nav-item">
             <a href="cloudflare.php" class="nav-link <?php echo is_active('cloudflare.php', $currentPage); ?>">
               <i class="nav-icon fas fa-cloud"></i>

@@ -3,6 +3,7 @@ import { settings } from '../../config/settings.js';
 import { getMessage } from '../../lib/msgStore.js';
 import { renderQuote, quoteTextLength, MAX_QUOTE_LENGTH } from '../../lib/quoteRenderer.js';
 import { Sticker, StickerTypes } from '../../lib/stickerFormatter.js';
+import { botNameOf } from '../../lib/botProfile.js';
 
 const getAvatar = async (sock, sender) => {
     let timer;
@@ -30,7 +31,7 @@ const getSenderName = async (sock, m, source, sender) => {
     const knownName = source.pushName || stored?.pushName ||
         (sender === m.sender ? m.pushName : null);
     if (knownName) return knownName;
-    if (source.fromMe) return settings.botName;
+    if (source.fromMe) return botNameOf(sock);
     try {
         const contactName = await sock.getName?.(sender);
         if (contactName) return contactName;
@@ -65,7 +66,7 @@ export default {
             ]);
             const image = await renderQuote({ text: quote, name, avatarBuffer });
             const sticker = await new Sticker(image, {
-                pack: settings.botName,
+                pack: botNameOf(sock),
                 author: name,
                 type: StickerTypes.FULL,
                 quality: 90,

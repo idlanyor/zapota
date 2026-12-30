@@ -1,5 +1,8 @@
 <?php // includes/theme-head.php — fonts, stylesheet and theme bootstrap shared by every page ?>
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.ico?v=2" sizes="32x32">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
   <script>
     // Apply the saved theme before first paint (falls back to the OS setting).
     (function () {

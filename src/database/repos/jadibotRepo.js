@@ -16,10 +16,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @property {string | null} ownerJid
  * @property {'free'|'premium'} tier
  * @property {'pending'|'active'|'stopped'} status
+ * @property {string | null} botName
  * @property {Date | null} premiumUntil
  * @property {Date | null} reminderSentAt
  * @property {Date | null} lastActiveAt
  */
+
+/**
+ * Add `days` of premium inside a transaction: from the current end date if
+ * still running, otherwise from now. Null when the sub-bot does not exist.
+ *
+ * @returns {Promise<Date | null>}
+ */
+export const extendPremium = async (trx, { number, days, now }) => {
+    const bot = await trx(TABLE).where({ number }).first();
+    if (!bot) return null;
+    const current = codec.fromRow(bot).premiumUntil?.getTime() ?? 0;
+    const premiumUntil = new Date(Math.max(now, current) + days * DAY_MS);
+    await trx(TABLE)
+        .where({ number })
+        .update(
+            codec.toRow({ tier: 'premium', premiumUntil, reminderSentAt: null, updatedAt: now })
+        );
+    return premiumUntil;
+};
 
 const base = createRepo({ table: TABLE, codec, timestamps: true });
 
@@ -96,18 +116,7 @@ export const jadibotRepo = {
                 .decrement('balance', price);
             if (!charged) return { ok: false, reason: 'balance', balance: await balanceOf() };
 
-            const current = codec.fromRow(bot).premiumUntil?.getTime() ?? 0;
-            const premiumUntil = new Date(Math.max(now, current) + days * DAY_MS);
-            await trx(TABLE)
-                .where({ number })
-                .update(
-                    codec.toRow({
-                        tier: 'premium',
-                        premiumUntil,
-                        reminderSentAt: null,
-                        updatedAt: now,
-                    })
-                );
+            const premiumUntil = await extendPremium(trx, { number, days, now });
             return { ok: true, premiumUntil, balance: await balanceOf() };
         });
     },

@@ -13,11 +13,10 @@ function map_core_endpoint($endpoint) {
         '/api/webhook/cloudflare/zones', '/api/webhook/cloudflare/dns',
         '/api/webhook/cloudflare/rules', '/api/webhook/settings',
         '/api/webhook/settings/update', '/api/webhook/send-text',
-        '/api/webhook/send-document', '/api/webhook/jadibot/start',
-        '/api/webhook/jadibot/stop', '/api/webhook/jadibot/sessions',
+        '/api/webhook/send-document',
         '/api/webhook/finance/catat', // AI (Gemini) tetap di bot
     ];
-    if (in_array($endpoint, $botOnly, true)) return $endpoint;
+    if (in_array($endpoint, $botOnly, true) || strpos($endpoint, '/api/webhook/jadibot/') === 0) return $endpoint;
 
     // Finance: /api/webhook/finance/... -> /v1/finance/...
     if (strpos($endpoint, '/api/webhook/finance/') === 0) {

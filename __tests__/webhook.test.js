@@ -30,6 +30,11 @@ const jadibot = {
     startSession: jest.fn(async (p) => ({ success: true, phoneNumber: p })),
     stopSession: jest.fn(async () => ({ success: true })),
     listSessions: jest.fn(() => [{ phoneNumber: '62' }]),
+    settleByAmount: jest.fn(async () => null),
+    createOrder: jest.fn(async (o) => ({ reference: 'JB-1', ...o })),
+    setName: jest.fn(async () => {
+        throw new Error('Fitur ini khusus Jadibot Premium');
+    }),
 };
 const cloudflare = {
     fetchAllZones: jest.fn(async () => ['z']),
@@ -53,7 +58,11 @@ const clearSettingsCache = jest.fn();
 
 jest.unstable_mockModule('../src/utils/logger.js', () => ({ default: logger }));
 jest.unstable_mockModule('../src/services/financeService.js', () => finance);
-jest.unstable_mockModule('../src/services/jadibotService.js', () => ({ jadibotService: jadibot }));
+jest.unstable_mockModule('../src/services/jadibotService.js', () => ({
+    jadibotService: jadibot,
+    JADIBOT: { PLANS: { 7: 5000, 30: 15000 }, MAX_REPLIES: 10 },
+    normalizeNumber: (v) => String(v ?? '').replace(/\D/g, ''),
+}));
 jest.unstable_mockModule('../src/services/cloudflare.js', () => cloudflare);
 jest.unstable_mockModule('../src/services/kanataCore.js', () => ({ coreRequest }));
 jest.unstable_mockModule('../src/services/qrisService.js', () => qris);
@@ -420,6 +429,52 @@ describe('payment callback (public)', () => {
         });
         expect(r.json.data).toEqual({ orderId: 'INV-9', status: '', amount: 50000 });
         expect(qris.markInvoiceSettledByAmount).toHaveBeenCalledWith(50000);
+    });
+});
+
+describe('jadibot orders', () => {
+    const paid = { title: 'GoPay', text: 'Pembayaran QRIS Rp 15.123 berhasil diterima' };
+
+    test('only a caller with the callback token can activate an order', async () => {
+        process.env.PAYMENT_CALLBACK_TOKEN = 'callback-secret';
+        qris.markInvoiceSettledByAmount.mockReturnValue(null);
+        await call('POST', '/api/webhook/payment/callback', { token: null, body: paid });
+        await call('POST', '/api/webhook/payment/callback', { token: 'salah', body: paid });
+        expect(jadibot.settleByAmount).not.toHaveBeenCalled();
+
+        await call('POST', '/api/webhook/payment/callback', {
+            token: 'callback-secret',
+            body: paid,
+        });
+        expect(jadibot.settleByAmount).toHaveBeenCalledWith(15123);
+        delete process.env.PAYMENT_CALLBACK_TOKEN;
+    });
+
+    test('without a configured token nothing is activated', async () => {
+        await call('POST', '/api/webhook/payment/callback', { token: '', body: paid });
+        expect(jadibot.settleByAmount).not.toHaveBeenCalled();
+    });
+
+    test('an order is opened for the given number', async () => {
+        const r = await call('POST', '/api/webhook/jadibot/order', {
+            body: { phoneNumber: '+62 811', days: '7' },
+        });
+        expect(r.json.data).toEqual({
+            reference: 'JB-1',
+            number: '62811',
+            ownerJid: '62811@s.whatsapp.net',
+            days: 7,
+        });
+    });
+
+    test('a refused change is a 400 with the reason', async () => {
+        const r = await call('POST', '/api/webhook/jadibot/name', {
+            body: { phoneNumber: '62811', botName: 'X' },
+        });
+        expect(r).toEqual({
+            status: 400,
+            json: { ok: false, error: 'Fitur ini khusus Jadibot Premium' },
+        });
     });
 });
 

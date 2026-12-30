@@ -5,6 +5,7 @@ import {
     preloadColoredEmojis,
     wrapRichText,
 } from '../../lib/coloredEmojiCanvas.js';
+import { botNameOf } from '../../lib/botProfile.js';
 
 export default {
     name: 'brat',
@@ -70,7 +71,7 @@ export default {
 
             // 3. Create Sticker
             const sticker = new Sticker(buffer, {
-                pack: settings.botName,
+                pack: botNameOf(sock),
                 author: m.pushName || 'User',
                 type: StickerTypes.FULL,
                 categories: [],

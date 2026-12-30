@@ -1,5 +1,6 @@
 import { Sticker, StickerTypes } from '../../lib/stickerFormatter.js';
 import { settings } from '../../config/settings.js';
+import { botNameOf } from '../../lib/botProfile.js';
 
 export default {
     name: 'stickerwm',
@@ -25,7 +26,7 @@ export default {
             // Parsing nama pack dan author
             const [pack, author] = text.includes('|')
                 ? text.split('|').map((v) => v.trim())
-                : [text || settings.botName, m.pushName || 'KanataBot'];
+                : [text || botNameOf(sock), m.pushName || 'KanataBot'];
 
             const sticker = new Sticker(buffer, {
                 pack: pack,
