@@ -17,3 +17,19 @@ export const scopedKey = (key) => {
     const bot = currentBot();
     return bot?.kind === 'sub' ? `${bot.id}|${key}` : key;
 };
+
+/** Map whose keys belong to the current bot; iterating still covers every bot. */
+export class ScopedMap extends Map {
+    get(key) {
+        return super.get(scopedKey(key));
+    }
+    set(key, value) {
+        return super.set(scopedKey(key), value);
+    }
+    has(key) {
+        return super.has(scopedKey(key));
+    }
+    delete(key) {
+        return super.delete(scopedKey(key));
+    }
+}

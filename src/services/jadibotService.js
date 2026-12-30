@@ -35,8 +35,10 @@ const DAY = 24 * HOUR;
 export const JADIBOT = Object.freeze({
     PRICE: 15_000,
     PREMIUM_DAYS: 30,
-    /** Premium price by number of days. The landing page (php_client/landing.php) shows the same prices. */
-    PLANS: Object.freeze({ 7: 5_000, 30: 15_000 }),
+    /** Premium price by number of days; php_client/landing.php reads the same file. */
+    PLANS: Object.freeze(
+        JSON.parse(fs.readFileSync(new URL('../config/jadibotPlans.json', import.meta.url), 'utf8'))
+    ),
     ORDER_TTL_MS: HOUR,
     PAYMENT_CHECK_MS: 15_000,
     /** Payments are still looked up this long after an order expired, in case the gateway was down. */

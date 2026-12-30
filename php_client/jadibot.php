@@ -180,6 +180,7 @@ include __DIR__ . '/includes/header.php';
                   </div>
                 </div>
               <?php else: ?>
+                <p class="small text-muted">Dengan membeli, kamu menyetujui <a href="syarat.php">syarat layanan</a>, termasuk aturan pengembalian uang.</p>
                 <p>Bot bisa dipakai semua orang dan di grup, dengan nama, banner, dan <?php echo (int) $me['maxReplies']; ?> auto-reply milikmu.</p>
                 <form method="POST" class="d-flex flex-wrap" style="gap: 12px;">
                   <?php echo csrf_field(); ?>

@@ -49,6 +49,8 @@ const { messageHandler } = await import('../src/handlers/messageHandler.js');
 const { commands } = await import('../src/lib/commands.js');
 const { registerSubBot, setMainSocketGetter, setSubBotSocketsGetter, getBotProfile } =
     await import('../src/lib/botProfile.js');
+const { runAsBot } = await import('../src/lib/botContext.js');
+const { WerewolfGameManager } = await import('../src/games/werewolf/manager.js');
 const { automaticBotFor } = await import('../src/lib/groupBots.js');
 const { sessionManager } = await import('../src/utils/session.js');
 const { settings } = await import('../src/config/settings.js');
@@ -366,4 +368,23 @@ test('a game on one bot is not visible to another bot in the same chat', async (
     await messageHandler(sock, raw({ text: '.play', chat }));
     await messageHandler(sock, raw({ text: '.play', chat }));
     expect(seen).toEqual([null, null, 'sub:628000000004']);
+});
+
+test('Werewolf keeps lobbies and players per bot', () => {
+    const manager = new WerewolfGameManager({ persistencePath: null });
+    const chat = groupJid();
+    const host = { jid: USER, aliases: [USER] };
+    const asSub = (fn) => runAsBot({ kind: 'sub', id: 'sub:628000000004' }, fn);
+
+    manager.markPrivateContact([USER], USER);
+    const game = manager.create(chat, host);
+    expect(asSub(() => manager.get(chat))).toBeNull();
+    expect(() => asSub(() => manager.create(chat, host))).toThrow(/ww ready/);
+
+    asSub(() => manager.markPrivateContact([USER], USER));
+    const subGame = asSub(() => manager.create(chat, host));
+    asSub(() => manager.delete(chat));
+    expect(subGame).not.toBe(game);
+    expect(manager.get(chat)).toBe(game);
+    expect(manager.getByPlayerAliases([USER])).toBe(game);
 });
