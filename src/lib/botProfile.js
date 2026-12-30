@@ -8,6 +8,7 @@
  * Kept free of heavy imports so pipeline steps and guards can use it.
  */
 import path from 'node:path';
+import { env } from '../config/env.js';
 import { settings } from '../config/settings.js';
 
 /**
@@ -17,6 +18,7 @@ import { settings } from '../config/settings.js';
  * @property {string} number     linked phone number (digits)
  * @property {'free'|'premium'} tier
  * @property {string | null} botName        name chosen by the owner (premium)
+ * @property {string | null} prefix         command prefix chosen by the owner (premium)
  * @property {Map<string, string>} replies  keyword → automatic reply (premium)
  * @property {Map<string, number>} repliedAt  last automatic reply per chat + keyword
  * @property {Set<string>} sentIds  ids of messages this socket sent itself
@@ -39,18 +41,27 @@ export const setMainSocketGetter = (getter) => {
 /** The main bot's socket, or null while it is disconnected. */
 export const mainSocket = () => getMainSocket() || null;
 
+let getSubBotSockets = () => [];
+
+/** @param {() => object[]} getter sockets of the connected sub-bots */
+export const setSubBotSocketsGetter = (getter) => {
+    getSubBotSockets = getter;
+};
+
+export const subBotSockets = () => getSubBotSockets();
+
 /**
  * Mark `sock` as a sub-bot. Its outgoing messages are recorded so the
  * pipeline can tell the bot's own replies apart from messages its owner
  * typed on their phone (both arrive with `fromMe`).
  *
  * @param {object} sock
- * @param {{ number: string, tier?: 'free'|'premium', botName?: string | null, replies?: { keyword: string, reply: string }[], onActivity?: (ts?: number) => void }} info
+ * @param {{ number: string, tier?: 'free'|'premium', botName?: string | null, prefix?: string | null, replies?: { keyword: string, reply: string }[], onActivity?: (ts?: number) => void }} info
  * @returns {SubBotProfile}
  */
 export const registerSubBot = (
     sock,
-    { number, tier = 'free', botName = null, replies = [], onActivity }
+    { number, tier = 'free', botName = null, prefix = null, replies = [], onActivity }
 ) => {
     /** @type {SubBotProfile} */
     const profile = {
@@ -59,6 +70,7 @@ export const registerSubBot = (
         number,
         tier,
         botName,
+        prefix,
         replies: new Map(replies.map((r) => [r.keyword, r.reply])),
         repliedAt: new Map(),
         sentIds: new Set(),
@@ -103,6 +115,10 @@ export const botNameOf = (sock) => {
     const profile = getBotProfile(sock);
     return (profile.tier === 'premium' && profile.botName) || settings.botName;
 };
+
+/** Command prefix of a bot: its own while premium, else the main bot's. */
+export const prefixOf = (profile) =>
+    (profile.tier === 'premium' && profile.prefix) || env.BOT_PREFIX || '.';
 
 /** Lowercase words separated by single spaces, so punctuation never blocks a match. */
 export const normalizeKeyword = (text) =>

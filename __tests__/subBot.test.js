@@ -47,8 +47,11 @@ jest.unstable_mockModule('../src/utils/logger.js', () => ({ default: logger }));
 
 const { messageHandler } = await import('../src/handlers/messageHandler.js');
 const { commands } = await import('../src/lib/commands.js');
-const { registerSubBot, setMainSocketGetter, getBotProfile } =
+const { registerSubBot, setMainSocketGetter, setSubBotSocketsGetter, getBotProfile } =
     await import('../src/lib/botProfile.js');
+const { automaticBotFor } = await import('../src/lib/groupBots.js');
+const { sessionManager } = await import('../src/utils/session.js');
+const { settings } = await import('../src/config/settings.js');
 const { checkOwner } = await import('../src/middlewares/auth.js');
 
 let seq = 0;
@@ -98,6 +101,7 @@ beforeEach(() => {
     flow.getGroupSettings.mockResolvedValue({});
     flow.handleOwnerAgentTrigger.mockResolvedValue(false);
     setMainSocketGetter(() => mainSock);
+    setSubBotSocketsGetter(() => []);
 });
 
 describe('free sub-bot', () => {
@@ -291,4 +295,75 @@ describe('main bot and sub-bot share a chat', () => {
         await Promise.all([first, second]);
         expect(cmd.execute).toHaveBeenCalledTimes(2);
     });
+});
+
+describe('two sub-bots in one group', () => {
+    const OTHER = '628000000003@s.whatsapp.net';
+    const pair = (members = []) => {
+        const participants = [{ id: USER }, { id: SUB_BOT }, { id: OTHER }, ...members];
+        const { sock: a } = subBot('premium', { participants });
+        const b = makeSock(OTHER, { participants });
+        registerSubBot(b, { number: '628000000003', tier: 'premium' });
+        setSubBotSocketsGetter(() => [a, b]);
+        return [a, b];
+    };
+
+    test('only one answers, and the other takes over when it is gone', async () => {
+        const cmd = addCommand({ name: 'ping' });
+        const [a, b] = pair();
+        const chat = groupJid();
+        const message = raw({ text: '.ping', chat });
+        await messageHandler(a, structuredClone(message));
+        await messageHandler(b, structuredClone(message));
+        expect(cmd.execute.mock.calls.map(([sock]) => sock)).toEqual([b]);
+
+        setSubBotSocketsGetter(() => [a]);
+        await messageHandler(a, raw({ text: '.ping', chat }));
+        expect(cmd.execute).toHaveBeenCalledTimes(2);
+    });
+
+    test('an own prefix lets both be used, each with its own', async () => {
+        const cmd = addCommand({ name: 'ping', execute: jest.fn(async () => settings.prefix) });
+        const [a, b] = pair();
+        getBotProfile(a).prefix = '!';
+        const chat = groupJid();
+        for (const text of ['.ping', '!ping']) {
+            const message = raw({ text, chat });
+            await messageHandler(a, structuredClone(message));
+            await messageHandler(b, structuredClone(message));
+        }
+        expect(cmd.execute.mock.calls.map(([sock]) => sock)).toEqual([b, a]);
+        expect(await Promise.all(cmd.execute.mock.results.map((r) => r.value))).toEqual(['.', '!']);
+        expect(settings.prefix).toBe('.');
+    });
+
+    test('automatic work goes to the main bot, else to an admin sub-bot', async () => {
+        const [a, b] = pair();
+        expect(await automaticBotFor(groupJid())).toBe(b);
+        a.groupMetadata.mockResolvedValue({
+            participants: [{ id: SUB_BOT, admin: 'admin' }, { id: OTHER }],
+        });
+        b.groupMetadata = a.groupMetadata;
+        mainSock.groupMetadata.mockRejectedValue(new Error('not in group'));
+        expect(await automaticBotFor(groupJid())).toBe(a);
+        a.groupMetadata.mockResolvedValue({ participants: [{ id: SUB_BOT }, { id: MAIN_BOT }] });
+        expect(await automaticBotFor(groupJid())).toBe(mainSock);
+    });
+});
+
+test('a game on one bot is not visible to another bot in the same chat', async () => {
+    const seen = [];
+    addCommand({
+        name: 'play',
+        execute: jest.fn(async (sock, m) => {
+            seen.push(sessionManager.get(m.chat)?.data.game ?? null);
+            sessionManager.create(m.chat, { game: getBotProfile(sock).id });
+        }),
+    });
+    const chat = groupJid();
+    const { sock } = subBot('premium', { participants: [{ id: USER }, { id: SUB_BOT }] });
+    await messageHandler(mainSock, raw({ text: '.play', chat }));
+    await messageHandler(sock, raw({ text: '.play', chat }));
+    await messageHandler(sock, raw({ text: '.play', chat }));
+    expect(seen).toEqual([null, null, 'sub:628000000004']);
 });

@@ -1,6 +1,8 @@
 import { jest } from '@jest/globals';
 import menu from '../src/commands/info/menu.js';
 import menutest from '../src/commands/info/menutest.js';
+import { getMenuDirectory } from '../src/commands/info/menu.js';
+import { registerSubBot } from '../src/lib/botProfile.js';
 import { commands } from '../src/lib/commands.js';
 import { settingsRepo } from '../src/database/repos/settingsRepo.js';
 
@@ -55,6 +57,24 @@ describe('menu command', () => {
         jest.spyOn(settingsRepo, 'get').mockResolvedValue({ disabledCommands: [] });
         jest.spyOn(console, 'error').mockImplementation(() => {});
         message.reply.mockClear();
+    });
+
+    test('a sub-bot lists only what its users can run', async () => {
+        addCommand({ name: 'jadibot', category: 'Jadibot', execute: jest.fn() });
+        addCommand({ name: 'store', category: 'General', execute: jest.fn() });
+        addCommand({ name: 'kick', category: 'Group', execute: jest.fn() });
+        const names = async (sock) =>
+            Object.values((await getMenuDirectory(sock)).categories)
+                .flat()
+                .map((c) => c.name ?? c)
+                .sort();
+        const free = {};
+        const premium = {};
+        registerSubBot(free, { number: '1', tier: 'free' });
+        registerSubBot(premium, { number: '2', tier: 'premium' });
+        expect(await names(free)).toEqual(['profil']);
+        expect(await names(premium)).toEqual(['kick', 'profil']);
+        expect(await names({})).toEqual(['jadibot', 'kick', 'profil', 'store']);
     });
 
     afterEach(() => {

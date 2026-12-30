@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $res = $send('stop', ['phoneNumber' => $text('phone')]);
         $done = 'Bot dihentikan.';
     } elseif (!$phone) {
-        $res['error'] = 'Akun ini belum punya nomor WhatsApp. Kirim .integrate ke bot, lalu masuk lagi.';
+        $res['error'] = 'Akun ini belum punya nomor WhatsApp. Kirim .login ke bot, lalu masuk lewat tautannya.';
     } elseif ($action === 'pair') {
         $res = $send('pair');
         $done = 'Kode pairing sedang disiapkan dan akan tampil di bawah.';
@@ -54,6 +54,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $done = 'Scan QRIS di bawah untuk membayar.';
     } elseif ($action === 'name') {
         $res = $send('name', ['botName' => $text('botName')]);
+    } elseif ($action === 'prefix') {
+        $res = $send('prefix', ['prefix' => $text('prefix')]);
+    } elseif ($action === 'group') {
+        $settings = [];
+        foreach (['antilink', 'antitoxic', 'welcome', 'left', 'autoOpen', 'autoClose'] as $key) $settings[$key] = isset($_POST[$key]);
+        foreach (['autoOpenTime', 'autoCloseTime', 'welcomeMsg', 'leaveMsg'] as $key) $settings[$key] = $text($key);
+        $res = $send('group', ['jid' => $text('jid'), 'settings' => $settings]);
+        $done = 'Pengaturan grup disimpan.';
     } elseif ($action === 'banner_reset') {
         $res = $send('banner', ['image' => '']);
     } elseif ($action === 'banner') {
@@ -74,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $ok = !empty($res['ok']);
     $_SESSION['jadibot_flash'] = [$ok ? 'success' : 'danger', $ok ? $done : ($res['error'] ?? 'Terjadi kesalahan.')];
-    header('Location: jadibot.php');
+    header('Location: jadibot.php' . ($action === 'group' ? '?groups=1#grup' : ''));
     exit;
 }
 
@@ -90,6 +98,9 @@ $code = $me['pairingCode'] ?? null;
 $running = $bot && $bot['status'] === 'active';
 $pairing = $bot && $bot['status'] === 'pending' && $live !== 'offline';
 $statusLabel = $live === 'open' ? ['success', 'Tersambung'] : ($pairing ? ['warning', 'Menunggu pairing'] : ($running ? ['warning', 'Menyambung'] : ['secondary', 'Tidak aktif']));
+
+// Daftar grup diambil langsung dari WhatsApp, jadi hanya saat diminta.
+$groupsRes = $isPremium && isset($_GET['groups']) ? send_api_request('POST', '/api/webhook/jadibot/groups', ['phoneNumber' => $phone]) : null;
 
 $order = $_SESSION['jadibot_order'] ?? null;
 if ($order && ($order['expiresAt'] / 1000 < time() || ($bot['premiumUntil'] ?? null) !== $order['before'])) {
@@ -113,7 +124,7 @@ include __DIR__ . '/includes/header.php';
       <?php endif; ?>
 
       <?php if (!$phone): ?>
-        <div class="alert alert-warning">Nomor WhatsApp akun ini belum terbaca. Kirim <code>.integrate password_kamu</code> ke bot, keluar, lalu masuk lagi.</div>
+        <div class="alert alert-warning">Nomor WhatsApp akun ini belum terbaca. Keluar, kirim <code>.login</code> ke bot, lalu masuk lewat tautannya.</div>
       <?php elseif (empty($meRes['ok'])): ?>
         <div class="alert alert-danger">Bot utama sedang tidak bisa dihubungi. Muat ulang halaman ini sebentar lagi.</div>
       <?php else: ?>
@@ -198,6 +209,15 @@ include __DIR__ . '/includes/header.php';
                 </div>
                 <small class="text-muted">Tampil di menu dan stiker. Kosongkan untuk nama bawaan.</small>
               </form>
+              <form method="POST" class="mb-4">
+                <?php echo csrf_field(); ?>
+                <label for="prefix">Prefix perintah</label>
+                <div class="input-group">
+                  <input id="prefix" name="prefix" class="form-control" maxlength="1" placeholder="." value="<?php echo $e($bot['prefix'] ?? ''); ?>">
+                  <div class="input-group-append"><button name="action" value="prefix" class="btn btn-primary">Simpan</button></div>
+                </div>
+                <small class="text-muted">Satu simbol di depan perintah, misalnya <strong>!</strong> untuk !menu. Kosongkan untuk bawaan.</small>
+              </form>
               <form method="POST" enctype="multipart/form-data">
                 <?php echo csrf_field(); ?>
                 <label for="banner">Banner menu</label>
@@ -234,6 +254,52 @@ include __DIR__ . '/includes/header.php';
               </form>
             </div>
           </div>
+        </div>
+      </div>
+
+      <div class="card" id="grup">
+        <div class="card-header"><h2 class="card-title">Pengaturan grup</h2></div>
+        <div class="card-body">
+          <?php if (!$groupsRes): ?>
+            <p>Anti-link, anti kata kasar, sambutan, dan jam buka tutup untuk grup yang adminnya bot kamu.</p>
+            <a href="jadibot.php?groups=1#grup" class="btn btn-default">Tampilkan grup</a>
+          <?php elseif (empty($groupsRes['ok'])): ?>
+            <p class="mb-0"><?php echo $e($groupsRes['error'] ?? 'Daftar grup tidak bisa diambil. Coba lagi sebentar lagi.'); ?></p>
+          <?php elseif (!$groupsRes['data']): ?>
+            <p class="mb-0">Belum ada. Masukkan bot kamu ke grup, jadikan admin, lalu muat ulang halaman ini.</p>
+          <?php else: ?>
+            <?php foreach ($groupsRes['data'] as $i => $g): $s = $g['settings']; ?>
+              <details class="mb-3">
+                <summary style="overflow-wrap: anywhere;"><strong><?php echo $e($g['name']); ?></strong></summary>
+                <form method="POST" class="pt-3">
+                  <?php echo csrf_field(); ?>
+                  <input type="hidden" name="jid" value="<?php echo $e($g['jid']); ?>">
+                  <?php foreach (['antilink' => 'Hapus pesan berisi tautan', 'antitoxic' => 'Hapus kata kasar', 'welcome' => 'Sambut anggota baru', 'left' => 'Pesan saat anggota keluar', 'autoOpen' => 'Buka grup otomatis', 'autoClose' => 'Tutup grup otomatis'] as $key => $label): ?>
+                    <div class="custom-control custom-switch mb-2">
+                      <input type="checkbox" class="custom-control-input" id="<?php echo $key . $i; ?>" name="<?php echo $key; ?>"<?php echo $s[$key] ? ' checked' : ''; ?>>
+                      <label class="custom-control-label" for="<?php echo $key . $i; ?>"><?php echo $label; ?></label>
+                    </div>
+                  <?php endforeach; ?>
+                  <div class="form-row mt-3">
+                    <?php foreach (['autoOpenTime' => 'Jam buka (WIB)', 'autoCloseTime' => 'Jam tutup (WIB)'] as $key => $label): ?>
+                      <div class="form-group col-sm-6">
+                        <label for="<?php echo $key . $i; ?>"><?php echo $label; ?></label>
+                        <input type="time" class="form-control" id="<?php echo $key . $i; ?>" name="<?php echo $key; ?>" value="<?php echo $e($s[$key]); ?>" required>
+                      </div>
+                    <?php endforeach; ?>
+                  </div>
+                  <?php foreach (['welcomeMsg' => 'Pesan sambutan', 'leaveMsg' => 'Pesan keluar'] as $key => $label): ?>
+                    <div class="form-group">
+                      <label for="<?php echo $key . $i; ?>"><?php echo $label; ?></label>
+                      <textarea class="form-control" id="<?php echo $key . $i; ?>" name="<?php echo $key; ?>" rows="2" maxlength="500" required><?php echo $e($s[$key]); ?></textarea>
+                    </div>
+                  <?php endforeach; ?>
+                  <small class="text-muted d-block mb-3">@user diganti nama anggota, @group diganti nama grup.</small>
+                  <button name="action" value="group" class="btn btn-primary">Simpan</button>
+                </form>
+              </details>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </div>
       </div>
       <?php endif; ?>

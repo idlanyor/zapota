@@ -50,6 +50,10 @@ export const ENV_SPEC = Object.freeze({
         group: 'core',
         desc: 'Max free sub-bot (jadibot) sessions; premium ones are not counted (default: 15)',
     },
+    JADIBOT_PREMIUM_MAX: {
+        group: 'core',
+        desc: 'Max premium sub-bots sold at the same time (default: 30)',
+    },
     YTDLP_BIN: {
         group: 'core',
         desc: 'yt-dlp binary for YouTube downloads (default: yt-dlp on PATH)',

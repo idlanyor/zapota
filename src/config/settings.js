@@ -1,4 +1,5 @@
 import { env } from './env.js';
+import { currentBot } from '../lib/botContext.js';
 
 /** Normalize `628xxx` → `628xxx@s.whatsapp.net` (or `@lid`); keep full JIDs as-is. */
 const toJid = (value, server) => {
@@ -40,8 +41,15 @@ export const settings = {
         const n = Number.parseInt(env.JADIBOT_MAX ?? '', 10);
         return Number.isInteger(n) && n >= 0 ? n : 15;
     },
+    /** Max premium sub-bots. Every one of them runs inside this single process. */
+    get jadibotPremiumMax() {
+        const n = Number.parseInt(env.JADIBOT_PREMIUM_MAX ?? '', 10);
+        return Number.isInteger(n) && n >= 0 ? n : 30;
+    },
+    /** Prefix of the bot handling the current message; premium sub-bots can have their own. */
     get prefix() {
-        return env.BOT_PREFIX || '.';
+        const bot = currentBot();
+        return (bot?.tier === 'premium' && bot.prefix) || env.BOT_PREFIX || '.';
     },
     get botName() {
         return env.BOT_NAME || 'KANATA_BOT';

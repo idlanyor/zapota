@@ -6,38 +6,12 @@
  *              private chats
  *   premium  → everyone, private chats and groups
  *   any tier → never its own outgoing replies; silent in its private chat
- *              with the main bot and in groups the main bot is in
+ *              with the main bot, in groups the main bot is in, and in groups
+ *              where another sub-bot with the same prefix answers first
  */
-import { getBotProfile, mainSocket, matchKeyword, sentBySubBot } from '../../lib/botProfile.js';
-import { findParticipant } from '../../lib/groupRoles.js';
+import { getBotProfile, matchKeyword, sentBySubBot } from '../../lib/botProfile.js';
+import { answersInGroup, mainBotUser } from '../../lib/groupBots.js';
 import { jidNormalizedUser } from '../../wa/helpers.js';
-import { getCachedGroupMetadata, refreshGroupMetadata } from '../../middlewares/group.js';
-
-/** Last known main-bot identity, so the check still works while it reconnects. */
-let lastMainUser = null;
-
-const mainBotUser = () => {
-    const user = mainSocket()?.user;
-    if (user?.id) lastMainUser = { id: user.id, lid: user.lid };
-    return lastMainUser;
-};
-
-const groupParticipants = async (sock, jid) => {
-    const cached = getCachedGroupMetadata(jid)?.data;
-    if (cached?.participants?.length) return cached.participants;
-    try {
-        return (await refreshGroupMetadata(sock, jid))?.participants || [];
-    } catch {
-        return [];
-    }
-};
-
-/** True when the main bot is a member of group `jid`. */
-export const mainBotInGroup = async (sock, jid) => {
-    const main = mainBotUser();
-    if (!main) return false;
-    return Boolean(findParticipant(await groupParticipants(sock, jid), main.id, main.lid));
-};
 
 /**
  * True for a private chat with the main bot. The sub-bot's owner talks to the
@@ -60,7 +34,7 @@ export const subBotGate = async (ctx, next) => {
 
     if (profile.tier !== 'premium') {
         if (m.isGroup || !m.key.fromMe) return;
-    } else if (m.isGroup && (await mainBotInGroup(sock, m.chat))) {
+    } else if (m.isGroup && !(await answersInGroup(sock, m.chat))) {
         return;
     }
 

@@ -15,8 +15,13 @@ import {
     mainSocket,
     normalizeKeyword,
     registerSubBot,
+    setSubBotSocketsGetter,
     subBotBannerPath,
 } from '../lib/botProfile.js';
+import { automaticBotFor } from '../lib/groupBots.js';
+import { runAsBot } from '../lib/botContext.js';
+import { isBotAdmin } from '../lib/groupRoles.js';
+import { findGroup, updateGroup } from './settingsService.js';
 import { decodeJid } from '../utils/serialize.js';
 import { isYes } from './irengBilling.js';
 import { generateDynamicQris } from './qrisService.js';
@@ -53,6 +58,36 @@ export const JADIBOT = Object.freeze({
 });
 
 export const normalizeNumber = (value) => String(value ?? '').replace(/\D/g, '');
+
+/** Symbols a sub-bot may use as its prefix; `@ * _ ~ \`` already mean something in WhatsApp. */
+const PREFIX = /^[.!#$%&+\-/:;=?^|]$/;
+
+/** Group settings a premium owner can change on the web, with what each accepts. */
+const isBool = (v) => typeof v === 'boolean';
+const isTime = (v) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const isMessage = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 500;
+const GROUP_FIELDS = {
+    antilink: isBool,
+    antitoxic: isBool,
+    welcome: isBool,
+    left: isBool,
+    autoOpen: isBool,
+    autoClose: isBool,
+    autoOpenTime: isTime,
+    autoCloseTime: isTime,
+    welcomeMsg: isMessage,
+    leaveMsg: isMessage,
+};
+const GROUP_DEFAULTS = {
+    autoOpenTime: '05:00',
+    autoCloseTime: '22:00',
+    welcomeMsg: 'Selamat datang @user di grup @group!',
+    leaveMsg: 'Selamat tinggal @user, semoga tenang di sana!',
+};
+const groupSettings = (row) =>
+    Object.fromEntries(
+        Object.keys(GROUP_FIELDS).map((k) => [k, row?.[k] || (GROUP_DEFAULTS[k] ?? false)])
+    );
 
 const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
 
@@ -95,10 +130,14 @@ export class JadibotService {
         repo = jadibotRepo,
         // Looked up on use: the message pipeline imports this module back.
         handleMessage = (...args) => messageHandler(...args),
+        // Loaded on use: the handler imports the pipeline.
+        handleParticipants = async (...args) =>
+            (await import('../handlers/groupHandler.js')).groupParticipantsUpdate(...args),
         getMainSocket = mainSocket,
         removeSessionFiles = (number) => sessionFiles(number).forEach(rmQuiet),
         now = () => Date.now(),
         maxFree = () => settings.jadibotMax,
+        maxPremium = () => settings.jadibotPremiumMax,
         reconnectDelayMs = 5000,
         getPayments = fetchPayments,
     } = {}) {
@@ -109,10 +148,12 @@ export class JadibotService {
             transportFactory,
             repo,
             handleMessage,
+            handleParticipants,
             getMainSocket,
             removeSessionFiles,
             now,
             maxFree,
+            maxPremium,
             reconnectDelayMs,
             getPayments,
         };
@@ -276,6 +317,7 @@ export class JadibotService {
             number,
             tier: effectiveTier,
             botName: row?.botName,
+            prefix: row?.prefix,
             replies: await jadibotReplyRepo.list(number),
             onActivity: () => this.recordActivity(number),
         });
@@ -369,6 +411,18 @@ export class JadibotService {
             }
         };
 
+        /** Welcome and goodbye messages, from the one bot responsible for that group. */
+        const onParticipants = async (data) => {
+            try {
+                const profile = getBotProfile(sock);
+                if (!isCurrent() || profile.tier !== 'premium') return;
+                if ((await automaticBotFor(data.id)) !== sock) return;
+                await runAsBot(profile, () => this.deps.handleParticipants(sock, data));
+            } catch (err) {
+                logger.error(err, 'Error in jadibot group event');
+            }
+        };
+
         if (sock.ev?.on) {
             if (adapter.saveCreds) sock.ev.on('creds.update', adapter.saveCreds);
             sock.ev.on('connection.update', (update) => {
@@ -384,6 +438,7 @@ export class JadibotService {
                 }
             });
             sock.ev.on('messages.upsert', onMessage);
+            sock.ev.on('group-participants.update', onParticipants);
         }
 
         if (typeof adapter.connect === 'function') {
@@ -440,6 +495,7 @@ export class JadibotService {
      */
     async upgradePremium({ number, payerJid, days = JADIBOT.PREMIUM_DAYS }) {
         const clean = normalizeNumber(number);
+        await this.assertPremiumSlot(clean);
         const result = await this.deps.repo.purchasePremium({
             number: clean,
             payerJid,
@@ -463,6 +519,7 @@ export class JadibotService {
 
         let order = await jadibotOrderRepo.findOpen(clean, days, now);
         if (!order) {
+            await this.assertPremiumSlot(clean);
             await this.ensureRecord(clean, ownerJid);
             order = await jadibotOrderRepo.create({
                 reference: `JB-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
@@ -593,6 +650,15 @@ export class JadibotService {
         return session ? getBotProfile(session.sock) : null;
     }
 
+    /** Throws when premium is sold out; renewals always go through. */
+    async assertPremiumSlot(number) {
+        const bot = await this.deps.repo.findByNumber(number);
+        if (bot?.tier === 'premium') return;
+        if ((await this.deps.repo.countPremium()) >= this.deps.maxPremium()) {
+            throw new Error('Slot Jadibot Premium sedang penuh. Coba lagi nanti');
+        }
+    }
+
     /** Throws unless this sub-bot is premium. */
     async requirePremium(number) {
         const clean = normalizeNumber(number);
@@ -615,6 +681,78 @@ export class JadibotService {
         const profile = this.liveProfile(clean);
         if (profile) profile.botName = botName;
         return botName;
+    }
+
+    /** Set the sub-bot's own command prefix; empty restores the default. */
+    async setPrefix(number, value) {
+        const clean = await this.requirePremium(number);
+        const prefix = String(value ?? '').trim() || null;
+        if (prefix && !PREFIX.test(prefix)) {
+            throw new Error('Prefix harus satu simbol: . ! # $ % & + - / : ; = ? ^ |');
+        }
+        await this.deps.repo.update({ number: clean }, { prefix });
+        const profile = this.liveProfile(clean);
+        if (profile) profile.prefix = prefix;
+        return prefix;
+    }
+
+    /** Socket of this premium sub-bot; throws when it is not connected. */
+    async premiumSocket(number) {
+        const clean = await this.requirePremium(number);
+        if (!this.isRunning(clean)) throw new Error('Bot kamu sedang tidak tersambung');
+        return this.sessions.get(clean).sock;
+    }
+
+    /** Groups where this sub-bot is an admin, with the settings its owner may change. */
+    async listGroups(number) {
+        const sock = await this.premiumSocket(number);
+        const groups = Object.entries(await sock.groupFetchAllParticipating()).filter(([, g]) =>
+            isBotAdmin(sock, g.participants || [])
+        );
+        return Promise.all(
+            groups.map(async ([jid, g]) => ({
+                jid,
+                name: g.subject || jid,
+                settings: groupSettings(await findGroup(jid)),
+            }))
+        );
+    }
+
+    /** Settings are shared by every bot in the group, so only a group admin's bot may change them. */
+    async setGroup(number, jid, patch) {
+        const sock = await this.premiumSocket(number);
+        const group = await sock.groupMetadata(jid).catch(() => null);
+        if (!group || !isBotAdmin(sock, group.participants || [])) {
+            throw new Error('Bot kamu harus jadi admin di grup itu');
+        }
+        const entries = Object.entries(patch ?? {}).filter(([key]) =>
+            Object.hasOwn(GROUP_FIELDS, key)
+        );
+        if (!entries.length || entries.some(([key, value]) => !GROUP_FIELDS[key](value))) {
+            throw new Error(
+                'Pengaturan grup tidak valid. Jam ditulis 05:00, pesan maksimal 500 huruf'
+            );
+        }
+        return groupSettings(await updateGroup(jid, Object.fromEntries(entries)));
+    }
+
+    /** Sales and capacity overview for the owner. */
+    async report() {
+        const now = this.deps.now();
+        const wib = new Date(now + 7 * HOUR);
+        const month = Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), 1) - 7 * HOUR;
+        const { paid, open } = await jadibotOrderRepo.summary(month, now);
+        const premium = await this.deps.repo.find({ tier: 'premium' });
+        return {
+            paid: paid.length,
+            income: paid.reduce((sum, o) => sum + o.amount, 0),
+            open,
+            premium: premium.length,
+            maxPremium: this.deps.maxPremium(),
+            expiring: premium.filter((b) => b.premiumUntil.getTime() <= now + 7 * DAY),
+            running: [...this.sessions.values()].filter((s) => s.status === 'open').length,
+            memoryMb: Math.round(process.memoryUsage().rss / 1e6),
+        };
     }
 
     /** Set the menu banner from an image buffer; null restores the default. */
@@ -803,3 +941,6 @@ const connectedMessage = (bot) => {
 };
 
 export const jadibotService = new JadibotService();
+setSubBotSocketsGetter(() =>
+    [...jadibotService.sessions.values()].filter((s) => s.status === 'open').map((s) => s.sock)
+);

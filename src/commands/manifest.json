@@ -765,7 +765,9 @@
     ],
     "description": "Generate atau atur password untuk login ke Dashboard Web",
     "category": "Finance",
-    "guards": [],
+    "guards": [
+      "private"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -781,6 +783,22 @@
     "description": "Lihat laporan transaksi keuangan (Bulanan/Harian)",
     "category": "Finance",
     "guards": [],
+    "buttonPrefix": "",
+    "hasHandleButton": false,
+    "hasHandleSession": false
+  },
+  {
+    "file": "src/commands/finance/login.js",
+    "index": 0,
+    "name": "login",
+    "aliases": [
+      "masuk"
+    ],
+    "description": "Tautan masuk ke dashboard web, tanpa password",
+    "category": "Finance",
+    "guards": [
+      "private"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -1623,7 +1641,9 @@
     ],
     "description": "Atur pesan welcome kustom",
     "category": "Group",
-    "guards": [],
+    "guards": [
+      "admin"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -1637,7 +1657,9 @@
     ],
     "description": "Atur pesan leave kustom",
     "category": "Group",
-    "guards": [],
+    "guards": [
+      "admin"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false
@@ -1651,7 +1673,9 @@
     ],
     "description": "Atur background gambar welcome (URL gambar)",
     "category": "Group",
-    "guards": [],
+    "guards": [
+      "admin"
+    ],
     "buttonPrefix": "",
     "hasHandleButton": false,
     "hasHandleSession": false

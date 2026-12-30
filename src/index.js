@@ -7,6 +7,7 @@ import { startGroupScheduler } from './lib/groupScheduler.js';
 import { startWebhookApi } from './webhook/server.js';
 import { registerRecurringTasks, registerSocketEvents } from './lib/botRuntime.js';
 import { jadibotService } from './services/jadibotService.js';
+import { startHealthMonitor } from './services/healthMonitor.js';
 import { installProcessGuards } from './lib/appSetup.js';
 import { createTransport } from './wa/client.js';
 import { createLiveSocket } from './lib/liveSocket.js';
@@ -74,6 +75,7 @@ const startBot = async () => {
                 startPrayerScheduler(liveSock);
                 startGroupScheduler(() => activeSocket);
                 jadibotService.init().catch((err) => logger.error(err, 'Jadibot init failed'));
+                startHealthMonitor();
             }
         },
     });

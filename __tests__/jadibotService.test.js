@@ -225,7 +225,7 @@ describe('connection lifecycle', () => {
             connection: 'close',
             lastDisconnect: { error: { output: { statusCode: 401 } } },
         });
-        await flush();
+        for (let i = 0; i < 200 && !notices().length; i++) await flush();
 
         expect(service.sessions.has(NUMBER)).toBe(false);
         expect(removed).toEqual([NUMBER]);
@@ -543,6 +543,75 @@ describe('maintenance', () => {
 
         expect(spy.mock.calls.filter(([, p]) => 'lastActiveAt' in p)).toHaveLength(2);
         spy.mockRestore();
+        await service.closeSession(NUMBER);
+    });
+});
+
+describe('premium limit, prefix, groups and report', () => {
+    const GROUP = '120363000@g.us';
+    const premiumBot = async (overrides) => {
+        const transport = fakeTransport();
+        const service = makeService(transport, overrides);
+        await pairWithCode(service, transport);
+        transport.emit({ connection: 'open' });
+        await flush();
+        await jadibotRepo.update(
+            { number: NUMBER },
+            { tier: 'premium', premiumUntil: clock + 2 * DAY }
+        );
+        service.setLiveTier(NUMBER, 'premium');
+        return { service, sock: transport.created[0].client };
+    };
+
+    test('a full server refuses new premium but still sells renewals', async () => {
+        const { service } = await premiumBot({ maxPremium: () => 1 });
+        const other = '628000000007';
+        await service.ensureRecord(other, `${other}@s.whatsapp.net`);
+        await expect(service.createOrder({ number: other, days: 7 })).rejects.toThrow(/penuh/);
+        const order = await service.createOrder({ number: NUMBER, ownerJid: OWNER_JID, days: 7 });
+        expect(order.amount).toBeGreaterThanOrEqual(5000);
+
+        await service.confirmOrder(order.reference);
+        const report = await service.report();
+        expect(report).toMatchObject({ paid: 1, income: order.amount, premium: 1, maxPremium: 1 });
+        expect(report.open).toEqual([]);
+        await service.closeSession(NUMBER);
+    });
+
+    test('prefix is one safe symbol and applies to the running bot', async () => {
+        const { service, sock } = await premiumBot();
+        await expect(service.setPrefix(NUMBER, 'a')).rejects.toThrow(/simbol/);
+        await expect(service.setPrefix(NUMBER, '*')).rejects.toThrow(/simbol/);
+        await service.setPrefix(NUMBER, '!');
+        expect(getBotProfile(sock).prefix).toBe('!');
+        expect((await jadibotRepo.findByNumber(NUMBER)).prefix).toBe('!');
+        await service.setPrefix(NUMBER, '');
+        expect(getBotProfile(sock).prefix).toBeNull();
+        await service.closeSession(NUMBER);
+    });
+
+    test('group settings need the bot to be a group admin, and only known fields', async () => {
+        const { service, sock } = await premiumBot();
+        const group = (admin) => ({
+            subject: 'Toko',
+            participants: [{ id: OWNER_JID, admin }],
+        });
+        sock.groupMetadata = jest.fn(async () => group(null));
+        sock.groupFetchAllParticipating = jest.fn(async () => ({ [GROUP]: group('admin') }));
+        await expect(service.setGroup(NUMBER, GROUP, { antilink: true })).rejects.toThrow(/admin/);
+
+        sock.groupMetadata.mockResolvedValue(group('admin'));
+        for (const bad of [{ autoOpenTime: '25:00' }, { antilink: 'on' }, { name: 'x' }, {}]) {
+            await expect(service.setGroup(NUMBER, GROUP, bad)).rejects.toThrow(/tidak valid/);
+        }
+        await service.setGroup(NUMBER, GROUP, { antilink: true, autoOpenTime: '06:30' });
+        expect(await service.listGroups(NUMBER)).toEqual([
+            {
+                jid: GROUP,
+                name: 'Toko',
+                settings: expect.objectContaining({ antilink: true, autoOpenTime: '06:30' }),
+            },
+        ]);
         await service.closeSession(NUMBER);
     });
 });

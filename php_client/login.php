@@ -11,7 +11,27 @@ $error = '';
 if (isset($_GET['expired'])) {
     $error = "Sesi berakhir setelah 30 menit tidak aktif. Silakan masuk kembali.";
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// Membuka tautan hanya menampilkan akunnya; masuk terjadi setelah tombol ditekan,
+// supaya pratinjau tautan tidak menghanguskannya.
+$token = (string) ($_POST['token'] ?? $_GET['token'] ?? '');
+$linkUser = null;
+if ($token !== '') {
+    header('Referrer-Policy: no-referrer');
+    $consume = $_SERVER['REQUEST_METHOD'] === 'POST';
+    if ($consume) verify_csrf_or_abort();
+    $link = read_login_link($token, $consume);
+    if (empty($link['ok'])) {
+        $error = ($link['http_code'] ?? 0) === 401
+            ? 'Tautan masuk sudah dipakai atau kedaluwarsa. Kirim <code>.login</code> ke bot untuk tautan baru.'
+            : 'Layanan login sedang bermasalah. Silakan coba kembali beberapa saat lagi.';
+    } elseif ($consume) {
+        start_user_session($link['data']);
+        header('Location: index.php');
+        exit;
+    } else {
+        $linkUser = $link['data'];
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf_or_abort();
     $username = $_POST['username'] ?? '';
     $password = $_POST['password'] ?? '';
@@ -71,6 +91,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           <div class="alert alert-danger"><?php echo $error; ?></div>
       <?php endif; ?>
 
+      <?php if ($linkUser): ?>
+      <form method="post" action="login.php" class="login-form">
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="token" value="<?php echo htmlspecialchars($token, ENT_QUOTES, 'UTF-8'); ?>">
+        <p>Masuk sebagai <strong><?php echo htmlspecialchars($linkUser['username'], ENT_QUOTES, 'UTF-8'); ?></strong><?php if (!empty($linkUser['phone'])): ?> (+<?php echo htmlspecialchars($linkUser['phone'], ENT_QUOTES, 'UTF-8'); ?>)<?php endif; ?>. Kalau ini bukan akunmu, tutup halaman ini.</p>
+        <button type="submit" class="btn btn-primary btn-block login-submit">Masuk <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
+      </form>
+      <?php else: ?>
       <form method="post" class="login-form">
         <?php echo csrf_field(); ?>
         <label for="username">Nomor WhatsApp atau LID</label>
@@ -96,8 +124,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
       <div class="login-help">
           <span><i class="fab fa-whatsapp" aria-hidden="true"></i></span>
-          <div><strong>Belum punya password?</strong><br>Kirim <code>.integrate password_kamu</code> ke bot.</div>
+          <div><strong>Masuk tanpa password</strong><br>Kirim <code>.login</code> ke chat pribadi bot, lalu buka tautannya.</div>
       </div>
+      <?php endif; ?>
         </div>
       </div>
       <p class="login-meta">Sesi aman <span>·</span> Kanata</p>

@@ -45,6 +45,20 @@ export const jadibotOrderRepo = {
         });
     },
 
+    /** Paid since `from`, and still payable at `now`. */
+    async summary(from, now) {
+        const db = getKnex();
+        const paid = await db(TABLE)
+            .where({ status: 'paid' })
+            .andWhere('paidAt', '>=', from)
+            .select('days', 'amount');
+        const open = await db(TABLE)
+            .where({ status: 'pending' })
+            .andWhere('expiresAt', '>', now)
+            .select('reference', 'number', 'amount');
+        return { paid, open };
+    },
+
     setMessageId: (reference, messageId) =>
         getKnex()(TABLE).where({ reference }).update({ messageId }),
 

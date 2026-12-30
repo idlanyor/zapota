@@ -1,3 +1,4 @@
+import { scopedKey } from '../../lib/botContext.js';
 import { decodeJid } from '../../utils/serialize.js';
 import { sessionManager } from '../../utils/session.js';
 
@@ -16,10 +17,10 @@ const LOBBY_TTL_MS = 5 * 60 * 1000;
 const lobbies = new Map();
 
 const getLobby = (chatId) => {
-    const lobby = lobbies.get(chatId);
+    const lobby = lobbies.get(scopedKey(chatId));
     if (!lobby) return null;
     if (Date.now() - lobby.updatedAt > LOBBY_TTL_MS) {
-        lobbies.delete(chatId);
+        lobbies.delete(scopedKey(chatId));
         return null;
     }
     lobby.updatedAt = Date.now();
@@ -363,7 +364,7 @@ export default {
                     names: { [sender]: m.pushName || '' },
                     updatedAt: Date.now(),
                 };
-                lobbies.set(m.chat, lobby);
+                lobbies.set(scopedKey(m.chat), lobby);
             } else if (lobby.players.some((jid) => decodeJid(jid) === sender)) {
                 return m.reply('Kamu sudah berada di lobby ini.');
             } else if (lobby.players.length >= 2) {
@@ -397,7 +398,7 @@ export default {
             if (playerIndex === -1) return m.reply('Kamu belum bergabung ke lobby.');
             lobby.players.splice(playerIndex, 1);
             if (lobby.players.length === 0) {
-                lobbies.delete(m.chat);
+                lobbies.delete(scopedKey(m.chat));
                 return m.reply('Lobby Tic-Tac-Toe dibubarkan.');
             }
             if (decodeJid(lobby.host) === sender) lobby.host = lobby.players[0];
@@ -426,7 +427,7 @@ export default {
                 bot: false,
                 turn: 'X',
             };
-            lobbies.delete(m.chat);
+            lobbies.delete(scopedKey(m.chat));
             sessionManager.create(m.chat, game);
             return sendBoard(sock, m, game, 'Pertandingan dimulai!', 'GILIRAN X');
         }
