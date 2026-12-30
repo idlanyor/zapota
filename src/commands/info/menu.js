@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { commands } from '../../lib/commands.js';
 import { settings } from '../../config/settings.js';
 import { botNameOf, getBotProfile, subBotBannerPath } from '../../lib/botProfile.js';
+import { isAiPublic, subBotDenial } from '../../pipeline/guards.js';
 import { sendLinkPreviewText } from '../../wa/linkPreview.js';
 
 const MENU_BANNER = new URL('../../assets/kanata-menu-banner-paper-cut.png', import.meta.url);
@@ -39,7 +40,11 @@ const menuLook = async (sock) => {
  * Menu as a link-preview text (the `.is` style, which regular WhatsApp shows).
  * Falls back to banner image + caption, then plain text.
  */
-export const sendMenu = async (sock, m, { text, thumbnail, title, description, branded = true }) => {
+export const sendMenu = async (
+    sock,
+    m,
+    { text, thumbnail, title, description, branded = true }
+) => {
     if (thumbnail && branded) {
         try {
             return await sendLinkPreviewText(sock, m, {
@@ -112,13 +117,20 @@ export const formatKanataMenu = (title, menu, groups, previewLabel) => {
     ].join('\n\n');
 };
 
-export const getMenuDirectory = async () => {
+/** Commands a sub-bot's users can never run stay out of its menu. */
+const usableOn = (profile, cmd, botSettings) =>
+    profile.kind !== 'sub' ||
+    (!subBotDenial(profile, cmd) && (cmd.category !== 'AI' || isAiPublic(botSettings)));
+
+export const getMenuDirectory = async (sock) => {
+    const profile = getBotProfile(sock);
     const botSettings = await getBotSettings();
     const disabledList = botSettings?.disabledCommands ?? [];
     const categories = {};
 
     for (const cmd of new Set(commands.values())) {
         if (disabledList.includes(cmd.name) || hiddenCommands.has(cmd.name)) continue;
+        if (!usableOn(profile, cmd, botSettings)) continue;
         const category = cmd.category || 'General';
         if (category === 'Blog') continue;
         (categories[category] ??= []).push(cmd);
@@ -138,7 +150,7 @@ export default {
     description: 'Show available commands in text format',
     category: 'Info',
     execute: async (sock, m, args) => {
-        const { categories, sortedCategories } = await getMenuDirectory();
+        const { categories, sortedCategories } = await getMenuDirectory(sock);
         let inputCategory = args[0]?.toLowerCase();
         if (inputCategory === 'game') inputCategory = 'games';
 

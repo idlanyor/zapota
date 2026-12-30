@@ -17,6 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * @property {'free'|'premium'} tier
  * @property {'pending'|'active'|'stopped'} status
  * @property {string | null} botName
+ * @property {string | null} prefix
  * @property {Date | null} premiumUntil
  * @property {Date | null} reminderSentAt
  * @property {Date | null} lastActiveAt
@@ -58,6 +59,11 @@ export const jadibotRepo = {
             .whereIn('status', ['pending', 'active'])
             .andWhere('tier', 'free')
             .count({ n: '*' });
+        return Number(n);
+    },
+
+    async countPremium() {
+        const [{ n }] = await getKnex()(TABLE).where({ tier: 'premium' }).count({ n: '*' });
         return Number(n);
     },
 

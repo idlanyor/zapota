@@ -4,6 +4,8 @@
  * the behavior contract.
  */
 import { compose } from './compose.js';
+import { runAsBot } from '../lib/botContext.js';
+import { getBotProfile } from '../lib/botProfile.js';
 import { dedupe, loadMessage, commandPollVote, buildContext } from './steps/intake.js';
 import {
     billingConfirmation,
@@ -54,4 +56,5 @@ const run = compose(steps);
  * @param {object} sock transport client (zapo/Baileys facade)
  * @param {object} raw raw WhatsApp message
  */
-export const handleIncomingMessage = (sock, raw) => run({ sock, raw });
+export const handleIncomingMessage = (sock, raw) =>
+    runAsBot(getBotProfile(sock), () => run({ sock, raw }));

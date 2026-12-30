@@ -116,6 +116,23 @@ export default [
         handler: change((phone, { botName }) => jadibotService.setName(phone, botName)),
     },
     {
+        method: 'POST',
+        path: '/api/webhook/jadibot/prefix',
+        handler: change((phone, { prefix }) => jadibotService.setPrefix(phone, prefix)),
+    },
+    {
+        method: 'POST',
+        path: '/api/webhook/jadibot/groups',
+        handler: change((phone) => jadibotService.listGroups(phone)),
+    },
+    {
+        method: 'POST',
+        path: '/api/webhook/jadibot/group',
+        handler: change((phone, { jid, settings }) =>
+            jadibotService.setGroup(phone, jid, settings)
+        ),
+    },
+    {
         // `image`: base64, or empty to restore the default banner.
         method: 'POST',
         path: '/api/webhook/jadibot/banner',

@@ -64,7 +64,12 @@ jest.unstable_mockModule('../src/services/jadibotService.js', () => ({
     normalizeNumber: (v) => String(v ?? '').replace(/\D/g, ''),
 }));
 jest.unstable_mockModule('../src/services/cloudflare.js', () => cloudflare);
-jest.unstable_mockModule('../src/services/kanataCore.js', () => ({ coreRequest }));
+jest.unstable_mockModule('../src/services/kanataCore.js', () => ({
+    coreRequest,
+    ensureUser: jest.fn(),
+    resolveUser: jest.fn(async () => ({ id: 7, display_name: 'Budi', role: 'user' })),
+    attachIdentity: jest.fn(),
+}));
 jest.unstable_mockModule('../src/services/qrisService.js', () => qris);
 jest.unstable_mockModule('../src/database/repos/settingsRepo.js', () => ({ settingsRepo }));
 jest.unstable_mockModule('../src/database/repos/userRepo.js', () => ({ userRepo }));
@@ -74,6 +79,8 @@ jest.unstable_mockModule('../src/handlers/messageFlow.js', () => ({
 }));
 jest.unstable_mockModule('../src/handlers/messageHandler.js', () => ({ clearSettingsCache }));
 
+const { createLoginLink, ensureWebAccount, LINK_TTL_MS, readLoginLink } =
+    await import('../src/services/webAccount.js');
 const { startWebhookApi, router } = await import('../src/webhook/server.js');
 
 let server;
@@ -493,5 +500,36 @@ describe('route table', () => {
             router.routes.filter((r) => r.ownerOnly).map((r) => r.path.split('/')[3])
         );
         expect([...areas].sort()).toEqual(['cloudflare', 'settings', 'users']);
+    });
+});
+
+describe('one-time login link', () => {
+    const user = { id: 7, display_name: 'Budi', role: 'user' };
+    const tokenOf = (link) => new URL(link).searchParams.get('token');
+    const open = (token, consume) =>
+        call('POST', '/api/webhook/auth/link', { body: { token, consume } });
+
+    test('looking does not use it up, logging in does', async () => {
+        const token = tokenOf(createLoginLink({ user, phone: '628222' }));
+        const data = { userId: 7, username: 'Budi', phone: '628222', isOwner: false };
+        expect((await open(token)).json).toEqual({ ok: true, data });
+        expect((await open(token, true)).json).toEqual({ ok: true, data });
+        expect((await open(token, true)).status).toBe(401);
+        expect((await open(undefined, true)).status).toBe(401);
+    });
+
+    test('expires, and a newer link replaces the older one', () => {
+        const old = tokenOf(createLoginLink({ user, phone: null }, 1000));
+        const fresh = tokenOf(createLoginLink({ user, phone: null }, 1000));
+        expect(readLoginLink(old, { now: 1001 })).toBeNull();
+        expect(readLoginLink(fresh, { now: 1001 })).not.toBeNull();
+        expect(readLoginLink(fresh, { now: 1000 + LINK_TTL_MS })).toBeNull();
+    });
+
+    test('a LID is never taken for the jadibot phone number', async () => {
+        const lid = '123456789012@lid';
+        expect((await ensureWebAccount({ sender: lid, chat: lid, key: {} })).phone).toBeNull();
+        const m = { sender: lid, chat: lid, key: { remoteJidAlt: '628222000111@s.whatsapp.net' } };
+        expect((await ensureWebAccount(m)).phone).toBe('628222000111');
     });
 });

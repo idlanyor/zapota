@@ -112,7 +112,7 @@ $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
         </article>
       <?php endforeach; ?>
     </div>
-    <p class="lp-note">Belum punya password dashboard? Kirim <code>.integrate password_kamu</code> ke bot, minimal 12 karakter.</p>
+    <p class="lp-note">Masuk ke dashboard tanpa password: kirim <code>.login</code> ke bot, lalu buka tautannya.</p>
   </section>
 
   <section class="lp-wrap lp-section lp-faq" id="tanya">

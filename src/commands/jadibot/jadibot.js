@@ -61,6 +61,7 @@ const help = (p) =>
     `• *${p}jadibot status* — cek jadibot kamu\n` +
     `• *${p}jadibot premium* — beli/perpanjang Premium\n` +
     `• *${p}jadibot nama <nama>* — ganti nama bot\n` +
+    `• *${p}jadibot prefix !* — ganti prefix bot (awalnya ${p})\n` +
     `• *${p}jadibot banner* — ganti banner menu (kirim/balas gambar)\n` +
     `• *${p}jadibot reply* — atur auto-reply\n` +
     `• *${p}stopjadibot* — hentikan jadibot\n\n` +
@@ -98,6 +99,7 @@ const menu = async (sock, m, number, p) => {
                       title: 'Atur bot',
                       rows: [
                           row('✏️ Nama bot', bot.botName || 'Masih bawaan', 'jadibot nama'),
+                          row('⌨️ Prefix', bot.prefix || 'Masih bawaan', 'jadibot prefix'),
                           row('🖼️ Banner menu', 'Ganti gambar menu', 'jadibot banner'),
                           row('💬 Auto-reply', 'Jawab otomatis per kata kunci', 'jadibot reply'),
                       ],
@@ -345,6 +347,44 @@ const name = async (sock, m, number, args, p) => {
     );
 };
 
+const prefix = async (sock, m, number, args, p) => {
+    const value = args[1];
+    if (!value) {
+        return send(
+            sock,
+            m,
+            `Ketik *${p}jadibot prefix !* supaya bot kamu dipanggil dengan *!menu*.\n` +
+                'Prefix yang berbeda juga membuat dua jadibot dalam satu grup tidak saling mendahului.\n' +
+                `Kembali ke bawaan: *${p}jadibot prefix reset*`,
+            [button('Pakai prefix bawaan', `${p}jadibot prefix reset`)]
+        );
+    }
+    const saved = await jadibotService.setPrefix(
+        number,
+        value.toLowerCase() === 'reset' ? '' : value
+    );
+    return m.reply(
+        saved
+            ? `✅ Bot kamu sekarang dipanggil dengan *${saved}menu*.`
+            : '✅ Prefix kembali ke bawaan.'
+    );
+};
+
+/** Owner: sales this month, open orders and how full the server is. */
+const report = async (m, p) => {
+    const r = await jadibotService.report();
+    const lines = (items, text) => items.map((x) => `• ${text(x)}`).join('\n') || '-';
+    return m.reply(
+        '📈 *LAPORAN JADIBOT*\n\n' +
+            `Bulan ini: *${rupiah(r.income)}* dari ${r.paid} pesanan QRIS\n` +
+            `Premium: ${r.premium}/${r.maxPremium}\n` +
+            `Tersambung: ${r.running} jadibot, RAM bot ${r.memoryMb} MB\n\n` +
+            `*Menunggu dibayar*\n${lines(r.open, (o) => `${o.reference} ${o.number} ${rupiah(o.amount)}`)}\n\n` +
+            `*Habis dalam 7 hari*\n${lines(r.expiring, (b) => `${b.number}, ${tanggal(b.premiumUntil)}`)}\n\n` +
+            `Tandai lunas: *${p}jadibot lunas <kode>*\nPembelian pakai saldo tidak dihitung.`
+    );
+};
+
 export default {
     name: 'jadibot',
     aliases: ['subbot'],
@@ -357,6 +397,7 @@ export default {
         if (sub === 'lunas' && m.isOwner) {
             return m.reply(await jadibotService.confirmOrder((args[1] || '').toUpperCase()));
         }
+        if (sub === 'laporan' && m.isOwner) return report(m, p);
         const number = await senderNumber(m);
         if (!number) {
             return m.reply(
@@ -368,14 +409,21 @@ export default {
         if (sub === 'pair') return pair(sock, m, number, p);
         if (sub === 'help' || sub === 'bantuan') return m.reply(help(p));
         if (sub === 'status') return showStatus(sock, m, number, p);
-        if (sub === 'premium') return premium(sock, m, number, args, p);
-        if (['nama', 'banner', 'reply'].includes(sub)) {
+        if (sub === 'premium') {
+            try {
+                return await premium(sock, m, number, args, p);
+            } catch (err) {
+                return m.reply(`❌ ${err.message}`);
+            }
+        }
+        if (['nama', 'prefix', 'banner', 'reply'].includes(sub)) {
             if ((await jadibotService.describe(number))?.tier !== 'premium') {
                 return send(sock, m, `🔒 Khusus Jadibot Premium. Lihat *${p}jadibot premium*.`, [
                     button('💎 Lihat Premium', `${p}jadibot premium`),
                 ]);
             }
             try {
+                if (sub === 'prefix') return await prefix(sock, m, number, args, p);
                 if (sub === 'banner') return await banner(sock, m, number, args, p);
                 if (sub === 'reply') return await autoReply(sock, m, number, text, p);
                 return await name(sock, m, number, args, p);

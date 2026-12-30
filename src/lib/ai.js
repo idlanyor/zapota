@@ -1,3 +1,4 @@
+import { scopedKey } from './botContext.js';
 import { Script } from 'node:vm';
 import { commands } from './commands.js';
 import { renderWebsiteLayout } from './websiteLayout.js';
@@ -236,7 +237,7 @@ const requestWebsiteMessage = async (body, onRetry, timeoutMs = 90_000) => {
     }
 };
 
-export const clearChatHistory = (chatId) => chatHistories.delete(chatId);
+export const clearChatHistory = (chatId) => chatHistories.delete(scopedKey(chatId));
 
 export const cleanupChatHistories = () => {
     const now = Date.now();
@@ -261,11 +262,11 @@ export const cleanupChatHistories = () => {
 };
 
 const getChatHistory = (chatId) => {
-    const existing = chatHistories.get(chatId);
+    const existing = chatHistories.get(scopedKey(chatId));
     if (!existing) return [];
 
     if (Date.now() - existing.timestamp > CHAT_HISTORY_TTL_MS) {
-        chatHistories.delete(chatId);
+        chatHistories.delete(scopedKey(chatId));
         return [];
     }
 
@@ -274,7 +275,7 @@ const getChatHistory = (chatId) => {
 
 const setChatHistory = (chatId, messages) => {
     if (chatHistories.size >= MAX_TOTAL_CHATS) cleanupChatHistories();
-    chatHistories.set(chatId, {
+    chatHistories.set(scopedKey(chatId), {
         messages: messages.slice(-MAX_CHAT_HISTORY_SIZE),
         timestamp: Date.now(),
     });

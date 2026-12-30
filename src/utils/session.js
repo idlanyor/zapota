@@ -1,3 +1,5 @@
+import { scopedKey } from '../lib/botContext.js';
+
 class SessionManager {
     constructor() {
         this.sessions = new Map();
@@ -11,12 +13,12 @@ class SessionManager {
             data,
             lastActivity: Date.now(),
         };
-        this.sessions.set(id, session);
+        this.sessions.set(scopedKey(id), session);
         return session;
     }
 
     get(id) {
-        const session = this.sessions.get(id);
+        const session = this.sessions.get(scopedKey(id));
         if (session) {
             if (Date.now() - session.lastActivity > this.timeout) {
                 this.delete(id);
@@ -34,7 +36,7 @@ class SessionManager {
     }
 
     delete(id) {
-        return this.sessions.delete(id);
+        return this.sessions.delete(scopedKey(id));
     }
 }
 

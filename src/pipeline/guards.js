@@ -54,6 +54,9 @@ export const MAIN_ONLY_COMMANDS = new Set([
     'smm',
     'qris',
     'lxc',
+    // A sub-bot's owner can read its chats: never handle someone's web login there.
+    'integrate',
+    'login',
 ]);
 
 /** Categories a free sub-bot may not run (premium only). */
@@ -124,8 +127,7 @@ const rpgInGroup = async (ctx, command) => {
 };
 
 /** What a sub-bot may run: never main-only commands; free tier has no group management. */
-const subBotPolicy = async ({ subBot }, command) => {
-    if (!subBot) return null;
+export const subBotDenial = (subBot, command) => {
     if (MAIN_ONLY_CATEGORIES.has(command.category) || MAIN_ONLY_COMMANDS.has(command.name)) {
         return deny(MESSAGES.mainOnly);
     }
@@ -134,6 +136,8 @@ const subBotPolicy = async ({ subBot }, command) => {
     }
     return null;
 };
+
+const subBotPolicy = async ({ subBot }, command) => (subBot ? subBotDenial(subBot, command) : null);
 
 export const DEFAULT_GUARDS = [
     subBotPolicy,

@@ -1,3 +1,4 @@
+import { scopedKey } from '../../lib/botContext.js';
 import { downloadMediaBuffer } from '../../wa/helpers.js';
 import ILovePDfSdk from 'ilovepdf-sdk';
 import fs from 'fs';
@@ -11,10 +12,10 @@ const MAX_FILES = 10;
 const buffers = new Map();
 
 const getEntry = (id) => {
-    const e = buffers.get(id);
+    const e = buffers.get(scopedKey(id));
     if (!e) return null;
     if (Date.now() > e.expires) {
-        buffers.delete(id);
+        buffers.delete(scopedKey(id));
         return null;
     }
     return e;
@@ -24,7 +25,7 @@ const ensureEntry = (id) => {
     let e = getEntry(id);
     if (!e) {
         e = { files: [], expires: Date.now() + TTL_MS };
-        buffers.set(id, e);
+        buffers.set(scopedKey(id), e);
     }
     e.expires = Date.now() + TTL_MS;
     return e;
@@ -91,7 +92,7 @@ export default {
                     { quoted: m }
                 );
                 await m.react('✅');
-                buffers.delete(m.sender);
+                buffers.delete(scopedKey(m.sender));
             } catch (err) {
                 console.error('mergepdf error:', err);
                 await m.react('❌');
@@ -109,7 +110,7 @@ export default {
         }
 
         if (sub === 'cancel' || sub === 'clear' || sub === 'reset') {
-            buffers.delete(m.sender);
+            buffers.delete(scopedKey(m.sender));
             return m.reply('🗑️ Buffer merge dibersihkan.');
         }
 

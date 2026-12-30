@@ -32,6 +32,8 @@ function map_core_endpoint($endpoint) {
         ];
         return $map[$rest] ?? '/v1/finance/' . $rest;
     }
+    // Tautan dari perintah .login dibuat dan disimpan oleh bot
+    if ($endpoint === '/api/webhook/auth/link') return $endpoint;
     // Auth: /api/webhook/auth/login -> /v1/auth/login
     if ($endpoint === '/api/webhook/auth/login') return '/v1/auth/login';
     if ($endpoint === '/api/webhook/auth/logout') return '/v1/auth/logout';

@@ -1,5 +1,6 @@
 import { groupRepo } from '../database/repos/groupRepo.js';
 import logger from '../utils/logger.js';
+import { automaticBotFor } from './groupBots.js';
 
 const TIMEZONE = 'Asia/Jakarta';
 let groupTask = null;
@@ -35,9 +36,7 @@ const applyGroupState = async (sock, group, type, desiredState, stamp) => {
         logger.info(`[GROUP-SCHEDULER] ${type.toUpperCase()} executed for ${group.jid}`);
     } catch (err) {
         const reason = err?.message || String(err);
-        logger.error(
-            `[GROUP-SCHEDULER] ${type.toUpperCase()} failed for ${group.jid}: ${reason}`
-        );
+        logger.error(`[GROUP-SCHEDULER] ${type.toUpperCase()} failed for ${group.jid}: ${reason}`);
         if (/not-authorized/i.test(reason)) {
             try {
                 await sock.sendMessage(group.jid, {
@@ -50,6 +49,18 @@ const applyGroupState = async (sock, group, type, desiredState, stamp) => {
     }
 };
 
+/** Apply every schedule due at `now`, each through the bot that is in that group. */
+export const runDueSchedules = async (mainSock, now = nowInJakarta()) => {
+    for (const group of await groupRepo.findWithAutoSchedule()) {
+        const open = group.autoOpen && group.autoOpenTime === now.time;
+        const close = group.autoClose && group.autoCloseTime === now.time;
+        if (!open && !close) continue;
+        const sock = (await automaticBotFor(group.jid)) ?? mainSock;
+        if (open) await applyGroupState(sock, group, 'open', 'not_announcement', now.stamp);
+        if (close) await applyGroupState(sock, group, 'close', 'announcement', now.stamp);
+    }
+};
+
 export const startGroupScheduler = (getSocket) => {
     if (groupTask) return;
 
@@ -58,21 +69,7 @@ export const startGroupScheduler = (getSocket) => {
             const sock = getSocket?.();
             if (!sock?.user) return;
 
-            const now = nowInJakarta();
-
-            const groups = await groupRepo.findWithAutoSchedule();
-
-            if (!groups.length) return;
-
-            for (const group of groups) {
-                if (group.autoOpen && group.autoOpenTime === now.time) {
-                    await applyGroupState(sock, group, 'open', 'not_announcement', now.stamp);
-                }
-
-                if (group.autoClose && group.autoCloseTime === now.time) {
-                    await applyGroupState(sock, group, 'close', 'announcement', now.stamp);
-                }
-            }
+            await runDueSchedules(sock);
         } catch (err) {
             logger.error(`[GROUP-SCHEDULER] Task error: ${err.message}`);
         }

@@ -6,8 +6,8 @@ export default [
         aliases: ['setw'],
         description: 'Atur pesan welcome kustom',
         category: 'Group',
+        guards: ['admin'],
         execute: async (sock, m, args, text) => {
-            if (!m.isGroup) return m.reply('Hanya di grup!');
             if (!text) return m.reply(`Ketik pesannya!\nPlaceholder: @user, @group, @desc`);
 
             await updateGroup(m.chat, { welcomeMsg: text });
@@ -19,8 +19,8 @@ export default [
         aliases: ['setl'],
         description: 'Atur pesan leave kustom',
         category: 'Group',
+        guards: ['admin'],
         execute: async (sock, m, args, text) => {
-            if (!m.isGroup) return m.reply('Hanya di grup!');
             if (!text) return m.reply(`Ketik pesannya!\nPlaceholder: @user, @group`);
 
             await updateGroup(m.chat, { leaveMsg: text });
@@ -32,8 +32,8 @@ export default [
         aliases: ['setwbg'],
         description: 'Atur background gambar welcome (URL gambar)',
         category: 'Group',
+        guards: ['admin'],
         execute: async (sock, m, args, text) => {
-            if (!m.isGroup) return m.reply('Hanya di grup!');
             const input = (text || '').trim();
 
             if (!input) {
