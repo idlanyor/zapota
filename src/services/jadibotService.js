@@ -1,11 +1,26 @@
 import fs from 'fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import sharp from 'sharp';
 import logger from '../utils/logger.js';
 import { messageHandler } from '../handlers/messageHandler.js';
 import { createTransport, subBotAuthFolder, subBotStorePath } from '../wa/client.js';
 import { disconnectReason as DisconnectReason } from '../wa/reasons.js';
 import { settings } from '../config/settings.js';
 import { jadibotRepo } from '../database/repos/jadibotRepo.js';
-import { getBotProfile, mainSocket, registerSubBot } from '../lib/botProfile.js';
+import { jadibotOrderRepo } from '../database/repos/jadibotOrderRepo.js';
+import { jadibotReplyRepo } from '../database/repos/jadibotReplyRepo.js';
+import {
+    getBotProfile,
+    mainSocket,
+    normalizeKeyword,
+    registerSubBot,
+    subBotBannerPath,
+} from '../lib/botProfile.js';
+import { decodeJid } from '../utils/serialize.js';
+import { isYes } from './irengBilling.js';
+import { generateDynamicQris } from './qrisService.js';
+import { env } from '../config/env.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -15,6 +30,15 @@ const DAY = 24 * HOUR;
 export const JADIBOT = Object.freeze({
     PRICE: 15_000,
     PREMIUM_DAYS: 30,
+    /** Premium price by number of days. The landing page (php_client/landing.php) shows the same prices. */
+    PLANS: Object.freeze({ 7: 5_000, 30: 15_000 }),
+    ORDER_TTL_MS: HOUR,
+    PAYMENT_CHECK_MS: 15_000,
+    /** Payments are still looked up this long after an order expired, in case the gateway was down. */
+    PAYMENT_GRACE_MS: DAY,
+    MAX_REPLIES: 10,
+    MAX_REPLY_LENGTH: 1000,
+    MAX_NAME_LENGTH: 30,
     /** Unpaired sessions are cancelled after this long. */
     PAIRING_TIMEOUT_MS: 3 * MINUTE,
     /** How long `.jadibot` waits for WhatsApp to hand out a pairing code. */
@@ -29,6 +53,8 @@ export const JADIBOT = Object.freeze({
 });
 
 export const normalizeNumber = (value) => String(value ?? '').replace(/\D/g, '');
+
+const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
 
 const formatDate = (date) =>
     date.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -47,6 +73,19 @@ const sessionFiles = (number) => {
     return [subBotAuthFolder(number), store, `${store}-wal`, `${store}-shm`];
 };
 
+/** Money received on our QRIS without a bill in the gateway (qris-api, docs/integrasi.md). */
+const fetchPayments = async () => {
+    const res = await fetch(
+        `${env.QRIS_API_URL || 'http://127.0.0.1:3111'}/api/payments/unmatched`,
+        {
+            headers: { Authorization: `Bearer ${env.QRIS_API_KEY}` },
+            signal: AbortSignal.timeout(10_000),
+        }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+};
+
 export class JadibotService {
     /**
      * @param {object} [deps] overridable for tests
@@ -54,12 +93,14 @@ export class JadibotService {
     constructor({
         transportFactory = createTransport,
         repo = jadibotRepo,
-        handleMessage = messageHandler,
+        // Looked up on use: the message pipeline imports this module back.
+        handleMessage = (...args) => messageHandler(...args),
         getMainSocket = mainSocket,
         removeSessionFiles = (number) => sessionFiles(number).forEach(rmQuiet),
         now = () => Date.now(),
         maxFree = () => settings.jadibotMax,
         reconnectDelayMs = 5000,
+        getPayments = fetchPayments,
     } = {}) {
         /** @type {Map<string, object>} live sessions by number */
         this.sessions = new Map();
@@ -73,8 +114,12 @@ export class JadibotService {
             now,
             maxFree,
             reconnectDelayMs,
+            getPayments,
         };
         this.maintenanceTimer = null;
+        this.paymentTimer = null;
+        this.checkingPayments = false;
+        this.gatewayDown = false;
         /** Numbers with a `.jadibot` request waiting for its code. */
         this.pairingInProgress = new Set();
     }
@@ -172,7 +217,7 @@ export class JadibotService {
         if (notify) {
             await this.notify(
                 row?.ownerJid,
-                '⌛ Waktu pairing Jadibot habis. Ketik *.jadibot* lagi untuk kode baru.'
+                '⌛ Waktu pairing Jadibot habis. Ketik *.jadibot pair* lagi untuk kode baru.'
             );
         }
     }
@@ -230,6 +275,8 @@ export class JadibotService {
         registerSubBot(sock, {
             number,
             tier: effectiveTier,
+            botName: row?.botName,
+            replies: await jadibotReplyRepo.list(number),
             onActivity: () => this.recordActivity(number),
         });
 
@@ -297,7 +344,7 @@ export class JadibotService {
                 const stopped = await repo.updateOne({ number }, { status: 'stopped' });
                 await this.notify(
                     stopped?.ownerJid,
-                    '🔌 Jadibot kamu ter-logout dari WhatsApp dan sudah dihentikan.\nKetik *.jadibot* untuk menyambungkan lagi.'
+                    '🔌 Jadibot kamu ter-logout dari WhatsApp dan sudah dihentikan.\nKetik *.jadibot pair* untuk menyambungkan lagi.'
                 );
                 return;
             }
@@ -388,20 +435,232 @@ export class JadibotService {
     /* ------------------------------- premium ------------------------------ */
 
     /**
-     * `.jadibot premium`: pay from the wallet and extend premium by 30 days.
+     * `.jadibot premium bayar`: pay from the wallet and extend premium.
      * @returns {ReturnType<typeof jadibotRepo.purchasePremium>}
      */
-    async upgradePremium({ number, payerJid }) {
+    async upgradePremium({ number, payerJid, days = JADIBOT.PREMIUM_DAYS }) {
         const clean = normalizeNumber(number);
         const result = await this.deps.repo.purchasePremium({
             number: clean,
             payerJid,
-            price: JADIBOT.PRICE,
-            days: JADIBOT.PREMIUM_DAYS,
+            price: JADIBOT.PLANS[days],
+            days,
             now: this.deps.now(),
         });
         if (result.ok) this.setLiveTier(clean, 'premium');
         return result;
+    }
+
+    /**
+     * Open (or reuse) a QRIS order. The owner gets a message to confirm by
+     * replying "ya"; a trusted payment notification confirms it on its own.
+     */
+    async createOrder({ number, ownerJid, days }) {
+        const clean = normalizeNumber(number);
+        const price = JADIBOT.PLANS[days];
+        if (!price) throw new Error('Paket tidak tersedia');
+        const now = this.deps.now();
+
+        let order = await jadibotOrderRepo.findOpen(clean, days, now);
+        if (!order) {
+            await this.ensureRecord(clean, ownerJid);
+            order = await jadibotOrderRepo.create({
+                reference: `JB-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+                number: clean,
+                days,
+                price,
+                expiresAt: now + JADIBOT.ORDER_TTL_MS,
+                now,
+            });
+            await this.askOwnerToConfirm(order);
+        }
+        return { ...order, qris: generateDynamicQris(order.amount) };
+    }
+
+    async askOwnerToConfirm(order) {
+        try {
+            const sent = await this.deps
+                .getMainSocket()
+                ?.sendMessage(decodeJid(settings.ownerNumber), {
+                    text:
+                        '*「 PESANAN JADIBOT PREMIUM 」* 💳\n\n' +
+                        `🔖 ${order.reference}\n👤 ${order.number}\n📦 ${order.days} hari\n` +
+                        `💰 *${rupiah(order.amount)}*\n\n` +
+                        (env.QRIS_API_KEY
+                            ? 'Aktif otomatis setelah dibayar. Kalau dana sudah masuk tapi belum aktif, '
+                            : 'Kalau dana dengan nominal *persis* itu sudah masuk, ') +
+                        '*balas pesan ini dengan "ya"*.',
+                    title: 'JADIBOT',
+                    footer: 'Kanata Bot',
+                    interactiveButtons: [
+                        {
+                            name: 'quick_reply',
+                            buttonParamsJson: JSON.stringify({
+                                display_text: '✅ Dana sudah masuk',
+                                id: `${settings.prefix}jadibot lunas ${order.reference}`,
+                            }),
+                        },
+                    ],
+                });
+            if (sent?.key?.id) await jadibotOrderRepo.setMessageId(order.reference, sent.key.id);
+        } catch (err) {
+            logger.error(`Jadibot order ${order.reference}: owner not notified: ${err.message}`);
+        }
+    }
+
+    /** Activate a paid order once. Null when it was already activated. */
+    async settleOrder(reference) {
+        const order = await jadibotOrderRepo.settle(reference, this.deps.now());
+        if (!order) return null;
+        this.setLiveTier(order.number, 'premium');
+        const bot = await this.deps.repo.findByNumber(order.number);
+        await this.notify(
+            bot?.ownerJid,
+            '✅ *Pembayaran diterima, Jadibot Premium aktif!*\n\n' +
+                `Berlaku sampai: *${formatDate(order.premiumUntil)}*\n` +
+                (this.isRunning(order.number)
+                    ? 'Bot kamu sekarang bisa dipakai semua orang dan di grup.'
+                    : 'Sambungkan bot kamu dengan *.jadibot pair*.')
+        );
+        return order;
+    }
+
+    /** Trusted payment notification: activate the open order with this exact amount. */
+    async settleByAmount(amount) {
+        const order = await jadibotOrderRepo.findPayable(
+            amount,
+            this.deps.now(),
+            JADIBOT.ORDER_TTL_MS
+        );
+        return order && this.settleOrder(order.reference);
+    }
+
+    /** Ask the payment gateway for new money and activate the orders it pays. */
+    async checkPayments() {
+        if (this.checkingPayments) return;
+        this.checkingPayments = true;
+        try {
+            const since = this.deps.now() - JADIBOT.PAYMENT_GRACE_MS;
+            if (!(await jadibotOrderRepo.hasUnpaid(since))) return;
+            for (const { amount, paidAt } of await this.deps.getPayments()) {
+                const order = await jadibotOrderRepo.findPayable(
+                    amount,
+                    paidAt,
+                    JADIBOT.ORDER_TTL_MS
+                );
+                const settled = order && (await this.settleOrder(order.reference));
+                if (!settled) continue;
+                logger.info(`Jadibot order ${order.reference} paid automatically`, 'JADIBOT');
+                await this.notify(
+                    decodeJid(settings.ownerNumber),
+                    `✅ ${order.reference} lunas otomatis (${rupiah(amount)}). ` +
+                        `Premium ${order.number} aktif sampai ${formatDate(settled.premiumUntil)}.`
+                );
+            }
+            this.gatewayDown = false;
+        } catch (err) {
+            // Logged once per outage; the owner can still confirm by replying "ya".
+            if (!this.gatewayDown) logger.error(`Jadibot payment check: ${err.message}`, 'JADIBOT');
+            this.gatewayDown = true;
+        } finally {
+            this.checkingPayments = false;
+        }
+    }
+
+    /** Owner replied "ya" to an order message. False when it is not about an order. */
+    async handleOwnerReply(m) {
+        if (!m.quoted?.id || !isYes(m.body)) return false;
+        const order = await jadibotOrderRepo.findByMessageId(m.quoted.id);
+        if (!order) return false;
+        await m.reply(await this.confirmOrder(order.reference));
+        return true;
+    }
+
+    /** The owner says this order is paid. Returns the answer to show them. */
+    async confirmOrder(reference) {
+        if (!(await jadibotOrderRepo.findByReference(reference)))
+            return '❌ Kode pesanan tidak ditemukan.';
+        const settled = await this.settleOrder(reference);
+        return settled
+            ? `✅ ${reference} lunas. Premium ${settled.number} aktif sampai ${formatDate(settled.premiumUntil)}.`
+            : `ℹ️ ${reference} sudah dikonfirmasi sebelumnya.`;
+    }
+
+    /* ---------------------------- customization --------------------------- */
+
+    liveProfile(number) {
+        const session = this.sessions.get(number);
+        return session ? getBotProfile(session.sock) : null;
+    }
+
+    /** Throws unless this sub-bot is premium. */
+    async requirePremium(number) {
+        const clean = normalizeNumber(number);
+        const bot = await this.deps.repo.findByNumber(clean);
+        if (bot?.tier !== 'premium') throw new Error('Fitur ini khusus Jadibot Premium');
+        return clean;
+    }
+
+    /** Set the sub-bot's own name; empty restores the default. */
+    async setName(number, name) {
+        const clean = await this.requirePremium(number);
+        const botName =
+            String(name ?? '')
+                .replace(/\s+/g, ' ')
+                .trim() || null;
+        if (botName?.length > JADIBOT.MAX_NAME_LENGTH) {
+            throw new Error(`Nama maksimal ${JADIBOT.MAX_NAME_LENGTH} karakter`);
+        }
+        await this.deps.repo.update({ number: clean }, { botName });
+        const profile = this.liveProfile(clean);
+        if (profile) profile.botName = botName;
+        return botName;
+    }
+
+    /** Set the menu banner from an image buffer; null restores the default. */
+    async setBanner(number, image) {
+        const clean = await this.requirePremium(number);
+        const file = subBotBannerPath(clean);
+        if (!image) return rmQuiet(file);
+        const jpeg = await sharp(image)
+            .rotate()
+            .flatten({ background: '#ffffff' })
+            .resize(1200, 800, { fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 84 })
+            .toBuffer()
+            .catch(() => {
+                throw new Error('Gambar tidak bisa dibaca. Pakai JPG, PNG, atau WebP');
+            });
+        await fs.promises.mkdir(path.dirname(file), { recursive: true });
+        await fs.promises.writeFile(file, jpeg);
+    }
+
+    /** Save an automatic reply; an empty `reply` deletes the keyword. */
+    async setReply(number, keyword, reply) {
+        const clean = await this.requirePremium(number);
+        const key = normalizeKeyword(keyword);
+        const text = String(reply ?? '').trim();
+        if (!key || key.length > 50) throw new Error('Kata kunci harus 1-50 karakter');
+        if (text.length > JADIBOT.MAX_REPLY_LENGTH) {
+            throw new Error(`Balasan maksimal ${JADIBOT.MAX_REPLY_LENGTH} karakter`);
+        }
+        if (text) {
+            const saved = await jadibotReplyRepo.list(clean);
+            if (saved.length >= JADIBOT.MAX_REPLIES && !saved.some((r) => r.keyword === key)) {
+                throw new Error(`Maksimal ${JADIBOT.MAX_REPLIES} auto-reply`);
+            }
+            await jadibotReplyRepo.save(clean, key, text);
+        } else {
+            await jadibotReplyRepo.remove(clean, key);
+        }
+        const profile = this.liveProfile(clean);
+        if (profile && text) profile.replies.set(key, text);
+        else profile?.replies.delete(key);
+        return key;
+    }
+
+    listReplies(number) {
+        return jadibotReplyRepo.list(normalizeNumber(number));
     }
 
     setLiveTier(number, tier) {
@@ -435,7 +694,7 @@ export class JadibotService {
             await this.notify(
                 bot.ownerJid,
                 `⏰ Jadibot Premium kamu berakhir *${formatDate(bot.premiumUntil)}*.\n` +
-                    `Perpanjang lewat bot utama: *.jadibot premium* (Rp${JADIBOT.PRICE.toLocaleString('id-ID')}/${JADIBOT.PREMIUM_DAYS} hari).`
+                    `Perpanjang lewat bot utama: *.jadibot premium* (${rupiah(JADIBOT.PRICE)}/${JADIBOT.PREMIUM_DAYS} hari).`
             );
         }
 
@@ -459,7 +718,7 @@ export class JadibotService {
             await this.stopSession(bot.number);
             await this.notify(
                 bot.ownerJid,
-                '💤 Jadibot Free kamu dimatikan karena tidak dipakai selama 7 hari.\nKetik *.jadibot* untuk menyalakannya lagi.'
+                '💤 Jadibot Free kamu dimatikan karena tidak dipakai selama 7 hari.\nKetik *.jadibot pair* untuk menyalakannya lagi.'
             );
         }
     }
@@ -518,6 +777,10 @@ export class JadibotService {
                 JADIBOT.MAINTENANCE_EVERY_MS
             );
             this.maintenanceTimer.unref?.();
+        }
+        if (env.QRIS_API_KEY && !this.paymentTimer) {
+            this.paymentTimer = setInterval(() => this.checkPayments(), JADIBOT.PAYMENT_CHECK_MS);
+            this.paymentTimer.unref?.();
         }
     }
 }

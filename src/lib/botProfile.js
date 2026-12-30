@@ -7,6 +7,8 @@
  *
  * Kept free of heavy imports so pipeline steps and guards can use it.
  */
+import path from 'node:path';
+import { settings } from '../config/settings.js';
 
 /**
  * @typedef {object} SubBotProfile
@@ -14,6 +16,9 @@
  * @property {string} id         stable id used in caches (`sub:<number>`)
  * @property {string} number     linked phone number (digits)
  * @property {'free'|'premium'} tier
+ * @property {string | null} botName        name chosen by the owner (premium)
+ * @property {Map<string, string>} replies  keyword → automatic reply (premium)
+ * @property {Map<string, number>} repliedAt  last automatic reply per chat + keyword
  * @property {Set<string>} sentIds  ids of messages this socket sent itself
  * @property {(ts?: number) => void} [onActivity]
  */
@@ -40,16 +45,22 @@ export const mainSocket = () => getMainSocket() || null;
  * typed on their phone (both arrive with `fromMe`).
  *
  * @param {object} sock
- * @param {{ number: string, tier?: 'free'|'premium', onActivity?: (ts?: number) => void }} info
+ * @param {{ number: string, tier?: 'free'|'premium', botName?: string | null, replies?: { keyword: string, reply: string }[], onActivity?: (ts?: number) => void }} info
  * @returns {SubBotProfile}
  */
-export const registerSubBot = (sock, { number, tier = 'free', onActivity }) => {
+export const registerSubBot = (
+    sock,
+    { number, tier = 'free', botName = null, replies = [], onActivity }
+) => {
     /** @type {SubBotProfile} */
     const profile = {
         kind: 'sub',
         id: `sub:${number}`,
         number,
         tier,
+        botName,
+        replies: new Map(replies.map((r) => [r.keyword, r.reply])),
+        repliedAt: new Map(),
         sentIds: new Set(),
         onActivity,
     };
@@ -82,4 +93,33 @@ export const isSubBot = (sock) => getBotProfile(sock).kind === 'sub';
 export const sentBySubBot = (sock, id) => {
     const profile = getBotProfile(sock);
     return profile.kind === 'sub' && Boolean(id) && profile.sentIds.has(id);
+};
+
+/** Banner a premium owner uploaded for their menu (may not exist). */
+export const subBotBannerPath = (number) => path.resolve('data/jadibot-banner', `${number}.jpg`);
+
+/** Name shown to users: the sub-bot's own name while premium, else the main bot's. */
+export const botNameOf = (sock) => {
+    const profile = getBotProfile(sock);
+    return (profile.tier === 'premium' && profile.botName) || settings.botName;
+};
+
+/** Lowercase words separated by single spaces, so punctuation never blocks a match. */
+export const normalizeKeyword = (text) =>
+    String(text ?? '')
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .filter(Boolean)
+        .join(' ');
+
+/**
+ * Keyword found in `text`: anywhere as whole words, or as the entire message
+ * when `exact` (groups, where a loose match would interrupt conversations).
+ * The longest keyword wins.
+ */
+export const matchKeyword = (keywords, text, { exact = false } = {}) => {
+    const words = ` ${normalizeKeyword(text)} `;
+    return [...keywords]
+        .sort((a, b) => b.length - a.length)
+        .find((k) => (exact ? words === ` ${k} ` : words.includes(` ${k} `)));
 };

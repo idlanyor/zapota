@@ -98,6 +98,7 @@ export const handleRequest = async (request, response) => {
                     userId: user.id,
                     username: user.display_name || username,
                     whatsappNumber: phone || username,
+                    phone: phone || null,
                     isOwner: user.role === 'owner',
                     role: user.role,
                 },

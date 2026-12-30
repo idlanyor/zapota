@@ -17,12 +17,14 @@ import { checkJoinGroup } from '../../middlewares/auth.js';
 import { handleDeleteServerConfirmation } from '../../middlewares/deleteServer.js';
 import { pendingServerDeletes } from '../../state/pendingServerDeletes.js';
 import { handleOwnerReply } from '../../services/irengBilling.js';
+import { jadibotService } from '../../services/jadibotService.js';
 import { handleWerewolfPollVote } from '../../games/werewolf/service.js';
 import { isSilencedByMode } from '../guards.js';
 
-/** Owner replying "ya" to an IrengCloud payment request confirms that payment. */
+/** Owner replying "ya" to an IrengCloud or jadibot payment request confirms that payment. */
 export const billingConfirmation = async (ctx, next) => {
     if (ctx.isOwner && ctx.m.quoted?.id && (await handleOwnerReply(ctx.m))) return;
+    if (ctx.isOwner && ctx.m.quoted?.id && (await jadibotService.handleOwnerReply(ctx.m))) return;
     await next();
 };
 

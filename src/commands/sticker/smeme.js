@@ -2,6 +2,7 @@ import { downloadMediaBuffer } from '../../wa/helpers.js';
 import { Sticker, StickerTypes } from '../../lib/stickerFormatter.js';
 import { settings } from '../../config/settings.js';
 import { parseMemeText, renderMeme } from '../../lib/memeRenderer.js';
+import { botNameOf } from '../../lib/botProfile.js';
 
 const isSupportedMedia = (message) => {
     const content = message?.msg || message || {};
@@ -49,7 +50,7 @@ export default {
             const resultBuffer = await renderMeme(buffer, memeText);
 
             const sticker = new Sticker(resultBuffer, {
-                pack: settings.botName,
+                pack: botNameOf(sock),
                 author: m.pushName || 'User',
                 type: StickerTypes.FULL,
                 quality: 50,

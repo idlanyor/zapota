@@ -20,6 +20,8 @@ function login($username, $password) {
         $_SESSION['user_id'] = $userData['userId'];
         $_SESSION['username'] = $userData['username'];
         $_SESSION['whatsapp_number'] = $userData['userId']; // JID Lengkap (misal: 62812@s.whatsapp.net)
+        // Nomor WhatsApp asli (hanya angka) untuk jadibot; kosong bila akun belum punya nomor.
+        $_SESSION['phone'] = preg_replace('/\D/', '', (string) ($userData['phone'] ?? ''));
         $_SESSION['is_owner'] = $userData['isOwner'] ?? false;
         return ['ok' => true];
     }

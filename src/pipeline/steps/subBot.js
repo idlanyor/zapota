@@ -8,7 +8,7 @@
  *   any tier → never its own outgoing replies; silent in its private chat
  *              with the main bot and in groups the main bot is in
  */
-import { getBotProfile, mainSocket, sentBySubBot } from '../../lib/botProfile.js';
+import { getBotProfile, mainSocket, matchKeyword, sentBySubBot } from '../../lib/botProfile.js';
 import { findParticipant } from '../../lib/groupRoles.js';
 import { jidNormalizedUser } from '../../wa/helpers.js';
 import { getCachedGroupMetadata, refreshGroupMetadata } from '../../middlewares/group.js';
@@ -67,4 +67,23 @@ export const subBotGate = async (ctx, next) => {
     ctx.subBot = profile;
     profile.onActivity?.();
     await next();
+};
+
+/** Same keyword, same chat: quiet for this long, so two bots cannot answer each other forever. */
+const REPLY_COOLDOWN_MS = 10_000;
+
+/** Premium sub-bots answer other people's messages that contain a saved keyword. */
+export const subBotAutoReply = async (ctx, next) => {
+    const { subBot, m, usedPrefix, groupData } = ctx;
+    if (subBot?.tier !== 'premium' || usedPrefix || m.key.fromMe || groupData?.mute) return next();
+
+    const keyword = matchKeyword(subBot.replies.keys(), m.body, { exact: m.isGroup });
+    if (!keyword) return next();
+
+    const key = `${m.chat}|${keyword}`;
+    const now = Date.now();
+    if (now - (subBot.repliedAt.get(key) ?? 0) < REPLY_COOLDOWN_MS) return;
+    if (subBot.repliedAt.size > 1000) subBot.repliedAt.clear();
+    subBot.repliedAt.set(key, now);
+    await m.reply(subBot.replies.get(keyword));
 };

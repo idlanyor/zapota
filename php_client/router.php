@@ -21,8 +21,8 @@ foreach ($blocked as $re) {
 }
 
 if ($path === '/') {
-    $_SERVER['SCRIPT_NAME'] = '/index.php';
-    require __DIR__ . '/index.php';
+    $_SERVER['SCRIPT_NAME'] = '/landing.php';
+    require __DIR__ . '/landing.php';
     return true;
 }
 

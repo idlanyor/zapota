@@ -219,6 +219,9 @@ Endpoint publik ini dapat dipasang sebagai Webhook URL di Payment Gateway (Midtr
 1. Mengirim notifikasi **uang masuk** ke WhatsApp Owner (`settings.ownerNumber`).
 2. Mengirim **struk lunas** otomatis ke WhatsApp pembeli (jika `customer_phone` atau `sendTo` dikirimkan).
 
+Pesanan Jadibot Premium hanya aktif otomatis kalau request membawa `Authorization: Bearer <PAYMENT_CALLBACK_TOKEN>`
+dan nominalnya persis sama. Tanpa token itu, owner mengonfirmasi dengan membalas "ya" ke pesan pesanan.
+
 | Field                | Tipe   | Wajib | Keterangan                                                              |
 | -------------------- | ------ | ----- | ----------------------------------------------------------------------- |
 | `transaction_status` | string | Ya    | Status transaksi (`settlement`, `capture`, `success`, `paid`).          |

@@ -4,6 +4,12 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/api.php';
 require_login();
 
+// Mengirim sebagai bot utama ke nomor mana pun: hanya owner.
+if (!isset($_SESSION['is_owner']) || !$_SESSION['is_owner']) {
+    header("Location: index.php");
+    exit;
+}
+
 $msg = '';
 $msgType = 'info';
 
