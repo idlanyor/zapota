@@ -66,6 +66,10 @@ html { scroll-behavior: smooth; }
 .lp-faq summary { padding: 18px 0; color: var(--ink); font-weight: 600; cursor: pointer; }
 .lp-faq details p { max-width: 60ch; margin: 0 0 20px; }
 
+.lp-terms { max-width: 70ch; padding-bottom: 88px; }
+.lp-terms h2 { margin-top: 40px; font-size: 24px; }
+.lp-terms li { margin-bottom: 8px; }
+.lp-footer a { color: inherit; text-decoration: underline; }
 .lp-footer { padding: 32px 0; background: var(--footer); color: #d3dbd4; font-size: 15px; }
 .lp-footer .lp-wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 

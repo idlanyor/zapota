@@ -43,7 +43,7 @@ $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
   <title>Kanata | Jadikan nomor WhatsApp kamu bot</title>
   <meta name="description" content="Jadikan nomor WhatsApp kamu bot untuk grup, stiker, downloader, dan auto-reply. Mulai gratis, tanpa coding.">
 <?php include __DIR__ . '/includes/theme-head.php'; ?>
-  <link rel="stylesheet" href="assets/css/landing.css?v=1">
+  <link rel="stylesheet" href="assets/css/landing.css?v=2">
 </head>
 <body class="landing">
 <header class="lp-nav">
@@ -127,7 +127,7 @@ $e = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 </main>
 
 <footer class="lp-footer">
-  <div class="lp-wrap"><span>Kanata oleh IrengCloud</span><span>Tidak berafiliasi dengan WhatsApp atau Meta.</span></div>
+  <div class="lp-wrap"><span>Kanata oleh IrengCloud</span><a href="syarat.php">Syarat layanan</a><span>Tidak berafiliasi dengan WhatsApp atau Meta.</span></div>
 </footer>
 </body>
 </html>
